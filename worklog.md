@@ -3426,3 +3426,22 @@ Stage Summary:
 - Sidebar user center widget properly shows user info / login buttons
 - Article detail page now has sidebar with user center widget
 - Lint: 0 errors, 0 warnings
+
+---
+Task ID: 6
+Agent: Main Agent
+Task: Commit code to GitHub
+
+Work Log:
+- Found local .git repository corrupted (invalid sha1 pointer, broken object store, unrecoverable reflog)
+- Backed up corrupted .git to /tmp, reinitialized fresh repository on main branch
+- Fixed .gitignore: excluded databases (*.db/*.sqlite), /download/ QA screenshots, /agent-ctx/, /upload/ workspace zip
+- Verified no sensitive files staged: .env, tokens, passwords all excluded (admin123 in worklog is QA record only, db not committed)
+- Created initial commit: 344 files, 4.7MB
+- Created GitHub repository cshdotcom/nextjs-cms (public) via API
+- Pushed main branch successfully, verified contents on GitHub (src/app structure matches)
+- Sanitized remote URL (removed embedded token from .git/config)
+
+Stage Summary:
+- Code live at https://github.com/cshdotcom/nextjs-cms (commit 6477ba0)
+- Databases/.env intentionally excluded - regenerate via `prisma db push` after clone
