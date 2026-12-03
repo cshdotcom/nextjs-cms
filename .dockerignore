@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+data
+db
+*.log
+backups
+download
+examples
+skills
+upload
+mini-services
+dev.log
+server.log

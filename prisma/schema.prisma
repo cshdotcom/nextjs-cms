@@ -1,0 +1,529 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Admin {
+  id            String     @id @default(cuid())
+  username      String     @unique
+  password      String
+  name          String?
+  email         String?
+  phone         String?
+  avatar        String?
+  bio           String?
+  website       String?
+  socialGithub  String?
+  socialTwitter String?
+  socialWechat  String?
+  socialWeibo   String?
+  role          String     @default("author")
+  emailVerified Boolean    @default(false)
+  emailVerifyToken String?
+  groupId       String?
+  group         UserGroup? @relation(fields: [groupId], references: [id])
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  articles      Article[]
+  comments      Comment[]
+  media         Media[]
+  conversations AIConversation[]
+  bookmarks     Bookmark[]
+  apiKeys       ApiKey[]
+  notifications Notification[]
+  isDemo        Boolean   @default(false)
+  announcements Announcement[]
+}
+
+model UserGroup {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  displayName String
+  description String?
+  permissions String   @default("{}") // JSON: { resource: { action: true/false } }
+  color       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  members     Admin[]
+}
+
+model SiteConfig {
+  id    String @id @default(cuid())
+  key   String @unique
+  value String
+}
+
+// ========== Content Models ==========
+
+model Article {
+  id            String    @id @default(cuid())
+  slug          String    @unique
+  title         String
+  subtitle      String?
+  content       String    @default("")
+  excerpt       String?
+  coverImage    String?
+  published     Boolean   @default(false)
+  featured      Boolean   @default(false)
+  allowComment  Boolean   @default(true)
+  password      String?
+  template      String?
+  sortOrder     Int       @default(0)
+  views         Int       @default(0)
+  likes         Int       @default(0)
+  // Content status: draft, published, scheduled
+  status        String    @default("draft")
+  scheduledAt   DateTime? // When to auto-publish
+  // Access control
+  accessLevel   String    @default("public") // public, login_required, password, user_group
+  allowedGroupIds String? // JSON string of group IDs that can view
+  // SEO
+  metaTitle     String?
+  metaDescription String?
+  metaKeywords  String?
+  canonicalUrl  String?
+  noIndex       Boolean   @default(false)
+  noFollow      Boolean   @default(false)
+  // Author
+  authorId      String
+  author        Admin     @relation(fields: [authorId], references: [id])
+  // Category
+  categoryId    String?
+  category      Category? @relation(fields: [categoryId], references: [id])
+  // Tags
+  tags          Tag[]
+  // Blocks (for block editor)
+  blocks        ArticleBlock[]
+  // Comments
+  comments      Comment[]
+  // Custom fields
+  customFields  CustomField[]
+  // Version history
+  versions      ArticleVersion[]
+  // Bookmarks
+  bookmarks     Bookmark[]
+  // Timestamps
+  publishedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+  // AI-generated summary
+  aiSummary     String?
+  aiSummaryAt   DateTime?
+}
+
+model ArticleBlock {
+  id        String   @id @default(cuid())
+  articleId String
+  type      String
+  content   String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+}
+
+model Page {
+  id              String    @id @default(cuid())
+  slug            String    @unique
+  title           String
+  description     String?
+  keywords        String?
+  ogImage         String?
+  published       Boolean   @default(false)
+  noIndex         Boolean   @default(false)
+  noFollow        Boolean   @default(false)
+  parentId        String?
+  sortOrder       Int       @default(0)
+  // Template: default, full-width, sidebar
+  template        String    @default("default")
+  // SEO fields
+  metaTitle       String?
+  metaDescription String?
+  // Scheduling
+  scheduledAt     DateTime?
+  // Timestamps
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  blocks          Block[]
+  parent          Page?     @relation("PageHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children        Page[]    @relation("PageHierarchy")
+  bookmarks       Bookmark[]
+}
+
+model Block {
+  id        String   @id @default(cuid())
+  pageId    String
+  type      String
+  content   String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  page      Page     @relation(fields: [pageId], references: [id], onDelete: Cascade)
+}
+
+// ========== Category & Tag ==========
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  slug        String    @unique
+  description String?
+  coverImage  String?
+  parentId    String?
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  parent      Category? @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Category[] @relation("CategoryHierarchy")
+  articles    Article[]
+}
+
+model Tag {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  slug      String    @unique
+  color     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  articles  Article[]
+}
+
+// ========== Comments ==========
+
+model Comment {
+  id          String    @id @default(cuid())
+  content     String
+  authorName  String
+  authorEmail String
+  authorUrl   String?
+  authorIp    String?
+  authorAgent String?
+  spamScore   Int       @default(0) // 0-10 spam score
+  status      String    @default("pending") // pending, approved, spam, trash
+  parentId    String?
+  // Relations
+  articleId   String?
+  article     Article?  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  pageId      String?
+  adminId     String?
+  admin       Admin?    @relation(fields: [adminId], references: [id])
+  parent      Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies     Comment[] @relation("CommentReplies")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model SpamKeyword {
+  id        String   @id @default(cuid())
+  keyword   String   @unique
+  score     Int      @default(5) // 1-10 severity
+  createdAt DateTime @default(now())
+}
+
+model IpBlacklist {
+  id        String   @id @default(cuid())
+  ip        String   @unique
+  reason    String?
+  createdAt DateTime @default(now())
+}
+
+// ========== Media ==========
+
+model Media {
+  id           String   @id @default(cuid())
+  name         String
+  originalName String
+  mimeType     String
+  size         Int
+  url          String
+  thumbUrl     String?
+  width        Int?
+  height       Int?
+  altText      String?
+  description  String?
+  folderId     String?
+  folder       MediaFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  uploaderId   String
+  uploader     Admin    @relation(fields: [uploaderId], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model MediaFolder {
+  id        String       @id @default(cuid())
+  name      String
+  parentId  String?
+  parent    MediaFolder? @relation("FolderHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children  MediaFolder[] @relation("FolderHierarchy")
+  media     Media[]
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+}
+
+// ========== Custom Fields ==========
+
+model CustomField {
+  id        String   @id @default(cuid())
+  articleId String
+  key       String
+  value     String
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+}
+
+// ========== Article Version History ==========
+
+model ArticleVersion {
+  id         String   @id @default(cuid())
+  articleId  String
+  version    Int
+  title      String
+  content    String
+  excerpt    String?
+  changeNote String?  // Description of what changed
+  authorId   String
+  createdAt  DateTime @default(now())
+  article    Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, version])
+  @@index([articleId, createdAt])
+}
+
+// ========== Moment (短内容/朋友圈) ==========
+
+model Moment {
+  id         String   @id @default(cuid())
+  content    String
+  media      String?  // JSON array of media URLs
+  status     String   @default("published") // published, draft
+  visibility String   @default("public") // public, workspace, private
+  authorId   String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// ========== Menu ==========
+
+model Menu {
+  id        String     @id @default(cuid())
+  name      String
+  slug      String     @unique
+  items     MenuItem[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model MenuItem {
+  id        String     @id @default(cuid())
+  menuId    String
+  parentId  String?
+  label     String
+  url       String
+  target    String     @default("_self") // _self, _blank
+  icon      String?
+  sortOrder Int        @default(0)
+  menu      Menu       @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  parent    MenuItem?  @relation("MenuItemHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children  MenuItem[] @relation("MenuItemHierarchy")
+}
+
+// ========== System Log ==========
+
+model SystemLog {
+  id        String   @id @default(cuid())
+  level     String   // info, warn, error
+  module    String
+  action    String
+  message   String
+  userId    String?
+  ip        String?
+  metadata  String?  // JSON string
+  createdAt DateTime @default(now())
+}
+
+// ========== Friend Link ==========
+
+model FriendLink {
+  id          String   @id @default(cuid())
+  name        String
+  url         String
+  logo        String?
+  description String?
+  sortOrder   Int      @default(0)
+  visible     Boolean  @default(true)
+  group       String   @default("default") // Group for categorization
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ========== Redirect ==========
+
+model Redirect {
+  id          String   @id @default(cuid())
+  fromPath    String   @unique
+  toPath      String
+  statusCode  Int      @default(301) // 301 or 302
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ========== Crawler Record ==========
+
+model CrawlerRecord {
+  id            String   @id @default(cuid())
+  searchEngine  String   // Google, Bing, Baidu, Others
+  url           String   // URL visited
+  userAgent     String   // Full user agent string
+  ip            String?
+  createdAt     DateTime @default(now())
+}
+
+// ========== Permission (Fine-grained Access Control) ==========
+
+model Permission {
+  id        String   @id @default(cuid())
+  role      String   // superadmin, admin, editor, author
+  resource  String   // articles, pages, media, comments, settings, users, etc.
+  action    String   // read, create, update, delete, publish
+  allowed   Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([role, resource, action])
+}
+
+// ========== Plugin System ==========
+
+model Plugin {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  displayName String
+  description String?
+  version     String   @default("1.0.0")
+  author      String?
+  homepage    String?
+  icon        String?
+  enabled     Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  config      String?  // JSON string for plugin configuration
+  settings    String?  // JSON string for plugin settings schema
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ========== Theme ==========
+
+model Theme {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  displayName String
+  description String?
+  version     String   @default("1.0.0")
+  author      String?
+  homepage    String?
+  screenshot  String?  // Theme preview image URL
+  active      Boolean  @default(false)
+  config      String?  // JSON string for theme configuration
+  settings    String?  // JSON string for theme settings schema
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ========== AI Conversation ==========
+
+model AIConversation {
+  id        String   @id @default(cuid())
+  title     String
+  category  String   @default("default")
+  messages  String   // JSON array of messages
+  userId    String
+  user      Admin    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ========== Bookmark / Favorite ==========
+
+model Bookmark {
+  id        String   @id @default(cuid())
+  userId    String
+  user      Admin    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  articleId String?
+  article   Article? @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  pageId    String?
+  page      Page?    @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  note      String?  // User's note about this bookmark
+  createdAt DateTime @default(now())
+
+  @@unique([userId, articleId])
+  @@unique([userId, pageId])
+}
+
+// ========== Visit Record (Access Tracking) ==========
+
+model VisitRecord {
+  id          String   @id @default(cuid())
+  ip          String
+  userAgent   String
+  path        String
+  referer     String?
+  country     String?
+  city        String?
+  region      String?
+  isCrawler   Boolean  @default(false)
+  crawlerName String?  // Googlebot, Bingbot, Baiduspider, etc.
+  sessionId   String?
+  userId      String?
+  createdAt   DateTime @default(now())
+}
+
+// ========== API Key ==========
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  name        String
+  key         String    @unique
+  userId      String
+  user        Admin     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permissions String    @default("[]") // JSON array of permitted resources
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  enabled     Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+}
+
+// ========== Notification ==========
+
+model Notification {
+  id          String   @id @default(cuid())
+  type        String   // comment, article, system, security, seo
+  title       String
+  message     String
+  link        String?
+  read        Boolean  @default(false)
+  adminId     String?  // null = broadcast to all admins
+  createdAt   DateTime @default(now())
+
+  admin       Admin?   @relation(fields: [adminId], references: [id])
+
+  @@index([adminId, read])
+  @@index([createdAt])
+}
+
+// ========== Announcement ==========
+
+model Announcement {
+  id          String    @id @default(cuid())
+  title       String
+  content     String
+  type        String    @default("info") // info, warning, urgent
+  active      Boolean   @default(true)
+  createdById String
+  createdBy   Admin     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime?
+}
