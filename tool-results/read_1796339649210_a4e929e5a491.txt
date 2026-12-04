@@ -1,0 +1,1462 @@
+     1→'use client';
+     2→
+     3→import { useEffect, useState, useRef, useCallback } from 'react';
+     4→import { useSession } from 'next-auth/react';
+     5→import { useRouter } from 'next/navigation';
+     6→import { Button } from '@/components/ui/button';
+     7→import { Input } from '@/components/ui/input';
+     8→import { Label } from '@/components/ui/label';
+     9→import { Textarea } from '@/components/ui/textarea';
+    10→import { Slider } from '@/components/ui/slider';
+    11→import { Switch } from '@/components/ui/switch';
+    12→import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+    13→import {
+    14→  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    15→} from '@/components/ui/select';
+    16→import { AdminLayoutInner } from '@/components/admin/admin-layout';
+    17→import { MarkdownRenderer } from '@/components/markdown/markdown-renderer';
+    18→import { motion, AnimatePresence } from 'framer-motion';
+    19→import { toast } from 'sonner';
+    20→import {
+    21→  Bot, Send, Settings, Save, Loader2, MessageSquare, Sparkles,
+    22→  User, Key, Thermometer, Hash, Zap, RefreshCw, Trash2,
+    23→  ChevronLeft, ChevronRight, Globe, Square, Download, Copy,
+    24→  FolderPlus, Folder, MoreHorizontal, Pencil, Plus, Eye,
+    25→  Mic, Volume2, Image as ImageIcon, Link, X, Check,
+    26→  MessageCircle, Search,
+    27→} from 'lucide-react';
+    28→
+    29→// ============ Types ============
+    30→
+    31→interface ChatMessage {
+    32→  role: 'user' | 'assistant';
+    33→  content: string;
+    34→  timestamp: string;
+    35→}
+    36→
+    37→interface AIConversation {
+    38→  id: string;
+    39→  title: string;
+    40→  category: string;
+    41→  messages: ChatMessage[];
+    42→  userId: string;
+    43→  createdAt: string;
+    44→  updatedAt: string;
+    45→}
+    46→
+    47→interface ModelConfig {
+    48→  provider: string;
+    49→  apiKey: string;
+    50→  model: string;
+    51→  customBaseUrl: string;
+    52→}
+    53→
+    54→interface AISettings {
+    55→  name: string;
+    56→  provider: string;
+    57→  apiKey: string;
+    58→  model: string;
+    59→  customBaseUrl: string;
+    60→  systemPrompt: string;
+    61→  temperature: number;
+    62→  maxTokens: number;
+    63→  stream: boolean;
+    64→  multiTurn: boolean;
+    65→  modelConfigs: {
+    66→    text: ModelConfig;
+    67→    vision: ModelConfig;
+    68→    asr: ModelConfig;
+    69→    tts: ModelConfig;
+    70→  };
+    71→}
+    72→
+    73→const defaultModelConfig: ModelConfig = {
+    74→  provider: 'openai',
+    75→  apiKey: '',
+    76→  model: '',
+    77→  customBaseUrl: '',
+    78→};
+    79→
+    80→const defaultSettings: AISettings = {
+    81→  name: 'AI助手',
+    82→  provider: 'zhipu',
+    83→  apiKey: '',
+    84→  model: '',
+    85→  customBaseUrl: '',
+    86→  systemPrompt: '你是一个智能助手，帮助用户解答问题。请用中文回答。',
+    87→  temperature: 0.7,
+    88→  maxTokens: 2048,
+    89→  stream: true,
+    90→  multiTurn: true,
+    91→  modelConfigs: {
+    92→    text: { ...defaultModelConfig },
+    93→    vision: { ...defaultModelConfig },
+    94→    asr: { ...defaultModelConfig },
+    95→    tts: { ...defaultModelConfig },
+    96→  },
+    97→};
+    98→
+    99→const providerOptions = [
+   100→  { value: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
+   101→  { value: 'zhipu', label: '智谱AI', baseUrl: 'https://open.bigmodel.cn/api/paas/v4' },
+   102→  { value: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1' },
+   103→  { value: 'doubao', label: '豆包大模型', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3' },
+   104→  { value: 'wenxin', label: '文心一言', baseUrl: 'https://aip.baidubce.com/rpc/2.0/ai_custom/v1/wenxinworkshop' },
+   105→  { value: 'custom', label: '自定义 OpenAI 兼容', baseUrl: '' },
+   106→];
+   107→
+   108→// ============ Sub-components ============
+   109→
+   110→function ModelConfigSection({
+   111→  title,
+   112→  icon: Icon,
+   113→  config,
+   114→  onChange,
+   115→}: {
+   116→  title: string;
+   117→  icon: React.ComponentType<{ className?: string }>;
+   118→  config: ModelConfig;
+   119→  onChange: (config: ModelConfig) => void;
+   120→}) {
+   121→  return (
+   122→    <div className="space-y-3 p-3 rounded-lg bg-zinc-800/40 border border-zinc-700/50">
+   123→      <div className="flex items-center gap-2 text-sm font-medium text-zinc-200">
+   124→        <Icon className="h-4 w-4 text-emerald-400" />
+   125→        {title}
+   126→      </div>
+   127→
+   128→      <div>
+   129→        <Label className="text-zinc-400 text-xs">提供商</Label>
+   130→        <Select
+   131→          value={config.provider}
+   132→          onValueChange={(v) => onChange({ ...config, provider: v, customBaseUrl: v === 'custom' ? config.customBaseUrl : (providerOptions.find(p => p.value === v)?.baseUrl || '') })}
+   133→        >
+   134→          <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white mt-1 w-full text-sm h-8">
+   135→            <SelectValue />
+   136→          </SelectTrigger>
+   137→          <SelectContent className="bg-zinc-900 border-zinc-800">
+   138→            {providerOptions.map((opt) => (
+   139→              <SelectItem key={opt.value} value={opt.value} className="text-white">
+   140→                {opt.label}
+   141→              </SelectItem>
+   142→            ))}
+   143→          </SelectContent>
+   144→        </Select>
+   145→      </div>
+   146→
+   147→      {config.provider === 'custom' && (
+   148→        <div>
+   149→          <Label className="text-zinc-400 text-xs">Base URL</Label>
+   150→          <Input
+   151→            value={config.customBaseUrl}
+   152→            onChange={(e) => onChange({ ...config, customBaseUrl: e.target.value })}
+   153→            placeholder="https://api.example.com/v1"
+   154→            className="bg-zinc-800 border-zinc-700 text-white mt-1 text-sm h-8"
+   155→          />
+   156→        </div>
+   157→      )}
+   158→
+   159→      <div>
+   160→        <Label className="text-zinc-400 text-xs">API Key</Label>
+   161→        <Input
+   162→          type="password"
+   163→          value={config.apiKey}
+   164→          onChange={(e) => onChange({ ...config, apiKey: e.target.value })}
+   165→          placeholder="sk-..."
+   166→          className="bg-zinc-800 border-zinc-700 text-white mt-1 text-sm h-8"
+   167→        />
+   168→      </div>
+   169→
+   170→      <div>
+   171→        <Label className="text-zinc-400 text-xs">模型名称</Label>
+   172→        <Input
+   173→          value={config.model}
+   174→          onChange={(e) => onChange({ ...config, model: e.target.value })}
+   175→          placeholder="例如：glm-4-flash"
+   176→          className="bg-zinc-800 border-zinc-700 text-white mt-1 text-sm h-8"
+   177→        />
+   178→      </div>
+   179→    </div>
+   180→  );
+   181→}
+   182→
+   183→function MessageBubble({
+   184→  msg,
+   185→  onCopy,
+   186→  onRegenerate,
+   187→  onFollowUp,
+   188→  isLast,
+   189→  isLoading,
+   190→}: {
+   191→  msg: ChatMessage;
+   192→  onCopy: (content: string) => void;
+   193→  onRegenerate: () => void;
+   194→  onFollowUp: (content: string) => void;
+   195→  isLast: boolean;
+   196→  isLoading: boolean;
+   197→}) {
+   198→  const [showActions, setShowActions] = useState(false);
+   199→  const isUser = msg.role === 'user';
+   200→  const isAssistant = msg.role === 'assistant';
+   201→
+   202→  return (
+   203→    <motion.div
+   204→      initial={{ opacity: 0, y: 10 }}
+   205→      animate={{ opacity: 1, y: 0 }}
+   206→      className={`flex gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
+   207→      onMouseEnter={() => setShowActions(true)}
+   208→      onMouseLeave={() => setShowActions(false)}
+   209→    >
+   210→      {isAssistant && (
+   211→        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+   212→          <Bot className="h-4 w-4 text-white" />
+   213→        </div>
+   214→      )}
+   215→      <div className="max-w-[80%] md:max-w-[70%] group relative">
+   216→        <div className={`rounded-2xl px-4 py-3 ${
+   217→          isUser
+   218→            ? 'bg-emerald-600/20 text-emerald-50 border border-emerald-500/20'
+   219→            : 'bg-zinc-800 text-zinc-200 border border-zinc-700'
+   220→        }`}>
+   221→          {isAssistant ? (
+   222→            <div className="text-sm leading-relaxed prose-sm-container">
+   223→              <MarkdownRenderer content={msg.content} />
+   224→            </div>
+   225→          ) : (
+   226→            <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">{msg.content}</p>
+   227→          )}
+   228→          <p className={`text-[10px] mt-1.5 ${isUser ? 'text-emerald-400/50' : 'text-zinc-600'}`}>
+   229→            {new Date(msg.timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
+   230→          </p>
+   231→        </div>
+   232→
+   233→        {/* Message Actions */}
+   234→        <AnimatePresence>
+   235→          {showActions && !isLoading && (
+   236→            <motion.div
+   237→              initial={{ opacity: 0, y: 4 }}
+   238→              animate={{ opacity: 1, y: 0 }}
+   239→              exit={{ opacity: 0, y: 4 }}
+   240→              className={`flex items-center gap-0.5 mt-1 ${isUser ? 'justify-end' : 'justify-start'}`}
+   241→            >
+   242→              <button
+   243→                onClick={() => onCopy(msg.content)}
+   244→                className="p-1 rounded hover:bg-zinc-700/50 text-zinc-500 hover:text-zinc-300 transition-colors"
+   245→                title="复制消息"
+   246→              >
+   247→                <Copy className="h-3 w-3" />
+   248→              </button>
+   249→              {isAssistant && (
+   250→                <button
+   251→                  onClick={onRegenerate}
+   252→                  className="p-1 rounded hover:bg-zinc-700/50 text-zinc-500 hover:text-zinc-300 transition-colors"
+   253→                  title="重新生成"
+   254→                >
+   255→                  <RefreshCw className="h-3 w-3" />
+   256→                </button>
+   257→              )}
+   258→              {isAssistant && isLast && (
+   259→                <button
+   260→                  onClick={() => onFollowUp(msg.content)}
+   261→                  className="p-1 rounded hover:bg-zinc-700/50 text-zinc-500 hover:text-zinc-300 transition-colors"
+   262→                  title="追问"
+   263→                >
+   264→                  <MessageCircle className="h-3 w-3" />
+   265→                </button>
+   266→              )}
+   267→            </motion.div>
+   268→          )}
+   269→        </AnimatePresence>
+   270→      </div>
+   271→      {isUser && (
+   272→        <div className="w-8 h-8 rounded-lg bg-emerald-600/20 flex items-center justify-center shrink-0 mt-0.5">
+   273→          <User className="h-4 w-4 text-emerald-400" />
+   274→        </div>
+   275→      )}
+   276→    </motion.div>
+   277→  );
+   278→}
+   279→
+   280→// ============ Main Page ============
+   281→
+   282→export default function AdminAIAssistantPage() {
+   283→  const { data: session, status } = useSession();
+   284→  const router = useRouter();
+   285→
+   286→  // Settings state
+   287→  const [settings, setSettings] = useState<AISettings>(defaultSettings);
+   288→  const [settingsLoading, setSettingsLoading] = useState(false);
+   289→  const [settingsTab, setSettingsTab] = useState('general');
+   290→
+   291→  // Chat state
+   292→  const [messages, setMessages] = useState<ChatMessage[]>([]);
+   293→  const [inputMessage, setInputMessage] = useState('');
+   294→  const [chatLoading, setChatLoading] = useState(false);
+   295→  const abortControllerRef = useRef<AbortController | null>(null);
+   296→
+   297→  // UI state
+   298→  const [showSettings, setShowSettings] = useState(false);
+   299→  const [showHistory, setShowHistory] = useState(true);
+   300→  const chatEndRef = useRef<HTMLDivElement>(null);
+   301→  const inputRef = useRef<HTMLTextAreaElement>(null);
+   302→
+   303→  // Conversation history state
+   304→  const [conversations, setConversations] = useState<AIConversation[]>([]);
+   305→  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+   306→  const [historySearch, setHistorySearch] = useState('');
+   307→  const [newCategoryName, setNewCategoryName] = useState('');
+   308→  const [showNewCategory, setShowNewCategory] = useState(false);
+   309→
+   310→  // Follow-up quote
+   311→  const [followUpQuote, setFollowUpQuote] = useState<string | null>(null);
+   312→
+   313→  // ============ Fetch Settings ============
+   314→  const fetchSettings = useCallback(async () => {
+   315→    try {
+   316→      const res = await fetch('/api/ai/chat');
+   317→      if (res.ok) {
+   318→        const data = await res.json();
+   319→        if (data && Object.keys(data).length > 0) {
+   320→          setSettings({
+   321→            ...defaultSettings,
+   322→            ...data,
+   323→            modelConfigs: {
+   324→              ...defaultSettings.modelConfigs,
+   325→              ...(data.modelConfigs || {}),
+   326→              text: { ...defaultModelConfig, ...(data.modelConfigs?.text || {}) },
+   327→              vision: { ...defaultModelConfig, ...(data.modelConfigs?.vision || {}) },
+   328→              asr: { ...defaultModelConfig, ...(data.modelConfigs?.asr || {}) },
+   329→              tts: { ...defaultModelConfig, ...(data.modelConfigs?.tts || {}) },
+   330→            },
+   331→          });
+   332→        }
+   333→      }
+   334→    } catch (err) {
+   335→      console.error('Failed to fetch AI settings:', err);
+   336→    }
+   337→  }, []);
+   338→
+   339→  // ============ Fetch Conversations ============
+   340→  const fetchConversations = useCallback(async () => {
+   341→    try {
+   342→      const res = await fetch('/api/ai/conversations');
+   343→      if (res.ok) {
+   344→        const data = await res.json();
+   345→        setConversations(data);
+   346→      }
+   347→    } catch (err) {
+   348→      console.error('Failed to fetch conversations:', err);
+   349→    }
+   350→  }, []);
+   351→
+   352→  // ============ Effects ============
+   353→  useEffect(() => {
+   354→    if (status === 'unauthenticated') {
+   355→      router.push('/admin/login');
+   356→    }
+   357→  }, [status, router]);
+   358→
+   359→  useEffect(() => {
+   360→    if (status === 'authenticated') {
+   361→      fetchSettings();
+   362→      fetchConversations();
+   363→    }
+   364→  }, [status, fetchSettings, fetchConversations]);
+   365→
+   366→  useEffect(() => {
+   367→    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+   368→  }, [messages]);
+   369→
+   370→  // ============ Save Settings ============
+   371→  const saveSettings = async () => {
+   372→    setSettingsLoading(true);
+   373→    try {
+   374→      const res = await fetch('/api/ai/chat', {
+   375→        method: 'PUT',
+   376→        headers: { 'Content-Type': 'application/json' },
+   377→        body: JSON.stringify(settings),
+   378→      });
+   379→      if (res.ok) {
+   380→        toast.success('AI 设置已保存');
+   381→      } else {
+   382→        toast.error('保存失败');
+   383→      }
+   384→    } catch {
+   385→      toast.error('保存失败');
+   386→    } finally {
+   387→      setSettingsLoading(false);
+   388→    }
+   389→  };
+   390→
+   391→  // ============ Save Conversation ============
+   392→  const saveConversation = useCallback(async (
+   393→    msgs: ChatMessage[],
+   394→    convId: string | null,
+   395→    category: string = 'default'
+   396→  ) => {
+   397→    if (msgs.length === 0) return null;
+   398→    try {
+   399→      const title = msgs[0]?.content.slice(0, 50) || '新对话';
+   400→      if (convId) {
+   401→        // Update existing
+   402→        const res = await fetch('/api/ai/conversations', {
+   403→          method: 'PUT',
+   404→          headers: { 'Content-Type': 'application/json' },
+   405→          body: JSON.stringify({ id: convId, messages: msgs, title }),
+   406→        });
+   407→        if (res.ok) {
+   408→          const updated = await res.json();
+   409→          setConversations(prev => prev.map(c => c.id === convId ? updated : c));
+   410→          return convId;
+   411→        }
+   412→      } else {
+   413→        // Create new
+   414→        const res = await fetch('/api/ai/conversations', {
+   415→          method: 'POST',
+   416→          headers: { 'Content-Type': 'application/json' },
+   417→          body: JSON.stringify({ title, category, messages: msgs }),
+   418→        });
+   419→        if (res.ok) {
+   420→          const created = await res.json();
+   421→          setActiveConversationId(created.id);
+   422→          setConversations(prev => [created, ...prev]);
+   423→          return created.id;
+   424→        }
+   425→      }
+   426→    } catch (err) {
+   427→      console.error('Failed to save conversation:', err);
+   428→    }
+   429→    return convId;
+   430→  }, []);
+   431→
+   432→  // ============ Send Message ============
+   433→  const sendMessage = async () => {
+   434→    if (!inputMessage.trim() || chatLoading) return;
+   435→
+   436→    const userMsg: ChatMessage = {
+   437→      role: 'user',
+   438→      content: inputMessage.trim(),
+   439→      timestamp: new Date().toISOString(),
+   440→    };
+   441→
+   442→    const newMessages = [...messages, userMsg];
+   443→    setMessages(newMessages);
+   444→    setInputMessage('');
+   445→    setChatLoading(true);
+   446→    setFollowUpQuote(null);
+   447→
+   448→    // Create abort controller
+   449→    const controller = new AbortController();
+   450→    abortControllerRef.current = controller;
+   451→
+   452→    try {
+   453→      // Build messages array for API
+   454→      const apiMessages = settings.multiTurn
+   455→        ? newMessages.map(m => ({ role: m.role, content: m.content }))
+   456→        : [{ role: 'user' as const, content: userMsg.content }];
+   457→
+   458→      if (settings.stream) {
+   459→        const res = await fetch('/api/ai/chat', {
+   460→          method: 'POST',
+   461→          headers: { 'Content-Type': 'application/json' },
+   462→          body: JSON.stringify({ messages: apiMessages, settings }),
+   463→          signal: controller.signal,
+   464→        });
+   465→
+   466→        if (!res.ok) {
+   467→          const errorData = await res.json().catch(() => ({ error: '请求失败' }));
+   468→          throw new Error(errorData.error || '请求失败');
+   469→        }
+   470→
+   471→        const reader = res.body?.getReader();
+   472→        const decoder = new TextDecoder();
+   473→        let assistantContent = '';
+   474→
+   475→        const assistantMsg: ChatMessage = {
+   476→          role: 'assistant',
+   477→          content: '',
+   478→          timestamp: new Date().toISOString(),
+   479→        };
+   480→
+   481→        const messagesWithAssistant = [...newMessages, assistantMsg];
+   482→        setMessages(messagesWithAssistant);
+   483→
+   484→        if (reader) {
+   485→          while (true) {
+   486→            const { done, value } = await reader.read();
+   487→            if (done) break;
+   488→
+   489→            const chunk = decoder.decode(value, { stream: true });
+   490→            const lines = chunk.split('\n');
+   491→
+   492→            for (const line of lines) {
+   493→              if (line.startsWith('data: ')) {
+   494→                const data = line.slice(6);
+   495→                if (data === '[DONE]') break;
+   496→
+   497→                try {
+   498→                  const parsed = JSON.parse(data);
+   499→                  let content = '';
+   500→                  if (parsed.choices?.[0]?.delta?.content) {
+   501→                    content = parsed.choices[0].delta.content;
+   502→                  } else if (parsed.choices?.[0]?.message?.content) {
+   503→                    content = parsed.choices[0].message.content;
+   504→                  } else if (parsed.content) {
+   505→                    content = parsed.content;
+   506→                  } else if (typeof parsed === 'string') {
+   507→                    content = parsed;
+   508→                  }
+   509→
+   510→                  if (content) {
+   511→                    assistantContent += content;
+   512→                    setMessages(prev => {
+   513→                      const updated = [...prev];
+   514→                      updated[updated.length - 1] = {
+   515→                        ...assistantMsg,
+   516→                        content: assistantContent,
+   517→                      };
+   518→                      return updated;
+   519→                    });
+   520→                  }
+   521→                } catch {
+   522→                  // Skip non-JSON lines
+   523→                }
+   524→              }
+   525→            }
+   526→          }
+   527→        }
+   528→
+   529→        // Save conversation after completion
+   530→        const finalMessages = [...newMessages, { role: 'assistant' as const, content: assistantContent, timestamp: new Date().toISOString() }];
+   531→        saveConversation(finalMessages, activeConversationId);
+   532→      } else {
+   533→        const res = await fetch('/api/ai/chat', {
+   534→          method: 'POST',
+   535→          headers: { 'Content-Type': 'application/json' },
+   536→          body: JSON.stringify({ messages: apiMessages, settings: { ...settings, stream: false } }),
+   537→          signal: controller.signal,
+   538→        });
+   539→
+   540→        if (!res.ok) {
+   541→          const errorData = await res.json().catch(() => ({ error: '请求失败' }));
+   542→          throw new Error(errorData.error || '请求失败');
+   543→        }
+   544→
+   545→        const data = await res.json();
+   546→        let content = '';
+   547→        if (data.choices?.[0]?.message?.content) {
+   548→          content = data.choices[0].message.content;
+   549→        } else if (data.content) {
+   550→          content = data.content;
+   551→        } else if (typeof data === 'string') {
+   552→          content = data;
+   553→        } else {
+   554→          content = JSON.stringify(data);
+   555→        }
+   556→
+   557→        const finalMessages = [...newMessages, { role: 'assistant' as const, content, timestamp: new Date().toISOString() }];
+   558→        setMessages(finalMessages);
+   559→        saveConversation(finalMessages, activeConversationId);
+   560→      }
+   561→    } catch (error: unknown) {
+   562→      if (error instanceof DOMException && error.name === 'AbortError') {
+   563→        // User cancelled - save what we have
+   564→        toast.info('已停止生成');
+   565→        if (messages.length > 0) {
+   566→          saveConversation(messages, activeConversationId);
+   567→        }
+   568→      } else {
+   569→        const errMsg = error instanceof Error ? error.message : '未知错误';
+   570→        const errorMsgs = [...newMessages, {
+   571→          role: 'assistant' as const,
+   572→          content: `❌ 请求失败：${errMsg}`,
+   573→          timestamp: new Date().toISOString(),
+   574→        }];
+   575→        setMessages(errorMsgs);
+   576→      }
+   577→    } finally {
+   578→      setChatLoading(false);
+   579→      abortControllerRef.current = null;
+   580→    }
+   581→  };
+   582→
+   583→  // ============ Stop Generation ============
+   584→  const stopGeneration = () => {
+   585→    if (abortControllerRef.current) {
+   586→      abortControllerRef.current.abort();
+   587→    }
+   588→  };
+   589→
+   590→  // ============ Regenerate Last Response ============
+   591→  const regenerateLastResponse = async () => {
+   592→    // Find the last assistant message and remove it, then resend
+   593→    const lastAssistantIdx = messages.findLastIndex(m => m.role === 'assistant');
+   594→    if (lastAssistantIdx === -1) return;
+   595→
+   596→    const trimmedMessages = messages.slice(0, lastAssistantIdx);
+   597→    setMessages(trimmedMessages);
+   598→
+   599→    // Resend using the last user message
+   600→    const lastUserMsg = [...trimmedMessages].reverse().find(m => m.role === 'user');
+   601→    if (!lastUserMsg) return;
+   602→
+   603→    setChatLoading(true);
+   604→    const controller = new AbortController();
+   605→    abortControllerRef.current = controller;
+   606→
+   607→    try {
+   608→      const apiMessages = settings.multiTurn
+   609→        ? trimmedMessages.map(m => ({ role: m.role, content: m.content }))
+   610→        : [{ role: 'user' as const, content: lastUserMsg.content }];
+   611→
+   612→      const res = await fetch('/api/ai/chat', {
+   613→        method: 'POST',
+   614→        headers: { 'Content-Type': 'application/json' },
+   615→        body: JSON.stringify({ messages: apiMessages, settings }),
+   616→        signal: controller.signal,
+   617→      });
+   618→
+   619→      if (!res.ok) {
+   620→        throw new Error('请求失败');
+   621→      }
+   622→
+   623→      const reader = res.body?.getReader();
+   624→      const decoder = new TextDecoder();
+   625→      let assistantContent = '';
+   626→
+   627→      const assistantMsg: ChatMessage = {
+   628→        role: 'assistant',
+   629→        content: '',
+   630→        timestamp: new Date().toISOString(),
+   631→      };
+   632→      setMessages([...trimmedMessages, assistantMsg]);
+   633→
+   634→      if (reader) {
+   635→        while (true) {
+   636→          const { done, value } = await reader.read();
+   637→          if (done) break;
+   638→          const chunk = decoder.decode(value, { stream: true });
+   639→          const lines = chunk.split('\n');
+   640→          for (const line of lines) {
+   641→            if (line.startsWith('data: ')) {
+   642→              const data = line.slice(6);
+   643→              if (data === '[DONE]') break;
+   644→              try {
+   645→                const parsed = JSON.parse(data);
+   646→                let content = '';
+   647→                if (parsed.choices?.[0]?.delta?.content) content = parsed.choices[0].delta.content;
+   648→                else if (parsed.choices?.[0]?.message?.content) content = parsed.choices[0].message.content;
+   649→                else if (parsed.content) content = parsed.content;
+   650→                if (content) {
+   651→                  assistantContent += content;
+   652→                  setMessages(prev => {
+   653→                    const updated = [...prev];
+   654→                    updated[updated.length - 1] = { ...assistantMsg, content: assistantContent };
+   655→                    return updated;
+   656→                  });
+   657→                }
+   658→              } catch { /* skip */ }
+   659→            }
+   660→          }
+   661→        }
+   662→      }
+   663→
+   664→      const finalMessages = [...trimmedMessages, { role: 'assistant' as const, content: assistantContent, timestamp: new Date().toISOString() }];
+   665→      saveConversation(finalMessages, activeConversationId);
+   666→    } catch (error: unknown) {
+   667→      if (error instanceof DOMException && error.name === 'AbortError') {
+   668→        toast.info('已停止生成');
+   669→      } else {
+   670→        toast.error('重新生成失败');
+   671→      }
+   672→    } finally {
+   673→      setChatLoading(false);
+   674→      abortControllerRef.current = null;
+   675→    }
+   676→  };
+   677→
+   678→  // ============ Follow-up ============
+   679→  const handleFollowUp = (quote: string) => {
+   680→    setFollowUpQuote(quote);
+   681→    inputRef.current?.focus();
+   682→  };
+   683→
+   684→  // ============ Copy Message ============
+   685→  const copyMessage = (content: string) => {
+   686→    navigator.clipboard.writeText(content).then(() => {
+   687→      toast.success('已复制到剪贴板');
+   688→    });
+   689→  };
+   690→
+   691→  // ============ Export Chat ============
+   692→  const exportMarkdown = () => {
+   693→    if (messages.length === 0) return;
+   694→    let md = `# ${activeConversationId ? conversations.find(c => c.id === activeConversationId)?.title || 'AI 对话' : 'AI 对话'}\n\n`;
+   695→    md += `> 导出时间：${new Date().toLocaleString('zh-CN')}\n\n---\n\n`;
+   696→    for (const msg of messages) {
+   697→      const time = new Date(msg.timestamp).toLocaleString('zh-CN');
+   698→      const roleLabel = msg.role === 'user' ? '用户' : settings.name;
+   699→      md += `## ${roleLabel} (${time})\n\n${msg.content}\n\n---\n\n`;
+   700→    }
+   701→    const blob = new Blob([md], { type: 'text/markdown' });
+   702→    const url = URL.createObjectURL(blob);
+   703→    const a = document.createElement('a');
+   704→    a.href = url;
+   705→    a.download = `ai-chat-${Date.now()}.md`;
+   706→    a.click();
+   707→    URL.revokeObjectURL(url);
+   708→    toast.success('已导出为 Markdown');
+   709→  };
+   710→
+   711→  const exportHTML = () => {
+   712→    if (messages.length === 0) return;
+   713→    let html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>AI 对话导出</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:800px;margin:0 auto;padding:20px;background:#111;color:#e4e4e7}h1{color:#a78bfa}.message{margin:16px 0;padding:12px 16px;border-radius:12px}.user{background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.2);margin-left:40px}.assistant{background:#27272a;border:1px solid #3f3f46;margin-right:40px}.role{font-size:12px;font-weight:700;margin-bottom:4px}.user .role{color:#34d399}.assistant .role{color:#a78bfa}.content{white-space:pre-wrap;line-height:1.6}.time{font-size:11px;color:#52525b;margin-top:8px}code{background:#1e1e1e;padding:2px 6px;border-radius:4px;font-size:14px}pre{background:#1e1e1e;padding:12px;border-radius:8px;overflow-x:auto}pre code{background:none;padding:0}</style></head><body><h1>AI 对话导出</h1><p style="color:#71717a">导出时间：${new Date().toLocaleString('zh-CN')}</p><hr>`;
+   714→    for (const msg of messages) {
+   715→      const time = new Date(msg.timestamp).toLocaleString('zh-CN');
+   716→      const isUser = msg.role === 'user';
+   717→      html += `<div class="message ${isUser ? 'user' : 'assistant'}"><div class="role">${isUser ? '👤 用户' : '🤖 ' + settings.name}</div><div class="content">${msg.content.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div><div class="time">${time}</div></div>`;
+   718→    }
+   719→    html += '</body></html>';
+   720→    const blob = new Blob([html], { type: 'text/html' });
+   721→    const url = URL.createObjectURL(blob);
+   722→    const a = document.createElement('a');
+   723→    a.href = url;
+   724→    a.download = `ai-chat-${Date.now()}.html`;
+   725→    a.click();
+   726→    URL.revokeObjectURL(url);
+   727→    toast.success('已导出为 HTML');
+   728→  };
+   729→
+   730→  // ============ Clear Chat ============
+   731→  const clearChat = () => {
+   732→    setMessages([]);
+   733→    setActiveConversationId(null);
+   734→    setFollowUpQuote(null);
+   735→  };
+   736→
+   737→  // ============ Load Conversation ============
+   738→  const loadConversation = (conv: AIConversation) => {
+   739→    setMessages(conv.messages);
+   740→    setActiveConversationId(conv.id);
+   741→    setFollowUpQuote(null);
+   742→  };
+   743→
+   744→  // ============ Delete Conversation ============
+   745→  const deleteConversation = async (id: string) => {
+   746→    try {
+   747→      await fetch(`/api/ai/conversations?id=${id}`, { method: 'DELETE' });
+   748→      setConversations(prev => prev.filter(c => c.id !== id));
+   749→      if (activeConversationId === id) {
+   750→        clearChat();
+   751→      }
+   752→      toast.success('对话已删除');
+   753→    } catch {
+   754→      toast.error('删除失败');
+   755→    }
+   756→  };
+   757→
+   758→  // ============ Delete Category ============
+   759→  const deleteCategory = async (category: string) => {
+   760→    try {
+   761→      await fetch(`/api/ai/conversations?category=${category}`, { method: 'DELETE' });
+   762→      setConversations(prev => prev.filter(c => c.category !== category));
+   763→      if (conversations.find(c => c.category === category && c.id === activeConversationId)) {
+   764→        clearChat();
+   765→      }
+   766→      toast.success('分类已删除');
+   767→    } catch {
+   768→      toast.error('删除失败');
+   769→    }
+   770→  };
+   771→
+   772→  // ============ New Chat ============
+   773→  const newChat = () => {
+   774→    setMessages([]);
+   775→    setActiveConversationId(null);
+   776→    setFollowUpQuote(null);
+   777→  };
+   778→
+   779→  // ============ Group conversations by category ============
+   780→  const groupedConversations = conversations.reduce<Record<string, AIConversation[]>>((acc, conv) => {
+   781→    const cat = conv.category || 'default';
+   782→    if (!acc[cat]) acc[cat] = [];
+   783→    acc[cat].push(conv);
+   784→    return acc;
+   785→  }, {});
+   786→
+   787→  const categoryLabels: Record<string, string> = {
+   788→    default: '💬 默认',
+   789→  };
+   790→
+   791→  const filteredConversations = historySearch
+   792→    ? conversations.filter(c =>
+   793→        c.title.toLowerCase().includes(historySearch.toLowerCase()) ||
+   794→        c.messages.some(m => m.content.toLowerCase().includes(historySearch.toLowerCase()))
+   795→      )
+   796→    : null;
+   797→
+   798→  // ============ Render ============
+   799→  if (status === 'loading') {
+   800→    return (
+   801→      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
+   802→        <div className="animate-spin w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full" />
+   803→      </div>
+   804→    );
+   805→  }
+   806→
+   807→  if (!session) return null;
+   808→
+   809→  return (
+   810→    <AdminLayoutInner activeItem="ai-assistant">
+   811→      {/* Header */}
+   812→      <div className="sticky top-0 z-30 bg-zinc-900/80 backdrop-blur-xl border-b border-zinc-800 px-4 md:px-8 py-3">
+   813→        <div className="flex items-center justify-between">
+   814→          <div className="flex items-center gap-3">
+   815→            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center">
+   816→              <Sparkles className="h-5 w-5 text-white" />
+   817→            </div>
+   818→            <div>
+   819→              <h1 className="text-xl font-bold">AI 助手</h1>
+   820→              <p className="text-zinc-400 text-sm hidden sm:block">多模型智能对话 · 历史记录 · Markdown渲染</p>
+   821→            </div>
+   822→          </div>
+   823→          <div className="flex items-center gap-1.5">
+   824→            {/* Toggle History */}
+   825→            <Button
+   826→              variant="ghost"
+   827→              size="sm"
+   828→              onClick={() => setShowHistory(!showHistory)}
+   829→              className="text-zinc-400 hover:text-emerald-400 gap-1.5"
+   830→            >
+   831→              <MessageSquare className="h-4 w-4" />
+   832→              <span className="hidden sm:inline">历史</span>
+   833→            </Button>
+   834→            {/* Settings */}
+   835→            <Button
+   836→              variant="ghost"
+   837→              size="sm"
+   838→              onClick={() => setShowSettings(!showSettings)}
+   839→              className="text-zinc-400 hover:text-emerald-400 gap-1.5"
+   840→            >
+   841→              <Settings className="h-4 w-4" />
+   842→              <span className="hidden sm:inline">设置</span>
+   843→            </Button>
+   844→            {/* Export */}
+   845→            <Button
+   846→              variant="ghost"
+   847→              size="sm"
+   848→              onClick={exportMarkdown}
+   849→              disabled={messages.length === 0}
+   850→              className="text-zinc-400 hover:text-emerald-400 gap-1.5"
+   851→              title="导出 Markdown"
+   852→            >
+   853→              <Download className="h-4 w-4" />
+   854→            </Button>
+   855→            {/* New Chat */}
+   856→            <Button
+   857→              variant="ghost"
+   858→              size="sm"
+   859→              onClick={newChat}
+   860→              className="text-zinc-400 hover:text-emerald-400 gap-1.5"
+   861→            >
+   862→              <Plus className="h-4 w-4" />
+   863→              <span className="hidden sm:inline">新对话</span>
+   864→            </Button>
+   865→            {/* Clear */}
+   866→            <Button
+   867→              variant="ghost"
+   868→              size="sm"
+   869→              onClick={clearChat}
+   870→              className="text-zinc-400 hover:text-red-400 gap-1.5"
+   871→              disabled={messages.length === 0}
+   872→            >
+   873→              <Trash2 className="h-4 w-4" />
+   874→            </Button>
+   875→          </div>
+   876→        </div>
+   877→      </div>
+   878→
+   879→      <div className="flex h-[calc(100vh-3.75rem)]">
+   880→        {/* ============ History Sidebar ============ */}
+   881→        <div className={`${showHistory ? 'translate-x-0' : '-translate-x-full'} fixed lg:relative z-20 lg:z-auto w-72 lg:w-72 h-[calc(100vh-3.75rem)] bg-zinc-900 border-r border-zinc-800 transition-transform duration-300 overflow-hidden flex flex-col shrink-0`}>
+   882→          {/* History Header */}
+   883→          <div className="p-3 border-b border-zinc-800 space-y-2">
+   884→            <div className="flex items-center justify-between">
+   885→              <h3 className="text-sm font-semibold text-zinc-300">对话历史</h3>
+   886→              <div className="flex items-center gap-1">
+   887→                <Button
+   888→                  variant="ghost"
+   889→                  size="sm"
+   890→                  onClick={() => setShowNewCategory(!showNewCategory)}
+   891→                  className="text-zinc-400 hover:text-emerald-400 h-7 w-7 p-0"
+   892→                  title="新建分类"
+   893→                >
+   894→                  <FolderPlus className="h-3.5 w-3.5" />
+   895→                </Button>
+   896→                <Button
+   897→                  variant="ghost"
+   898→                  size="sm"
+   899→                  onClick={() => setShowHistory(false)}
+   900→                  className="text-zinc-400 hover:text-white h-7 w-7 p-0 lg:hidden"
+   901→                >
+   902→                  <X className="h-3.5 w-3.5" />
+   903→                </Button>
+   904→              </div>
+   905→            </div>
+   906→            {/* Search */}
+   907→            <div className="relative">
+   908→              <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500" />
+   909→              <Input
+   910→                value={historySearch}
+   911→                onChange={(e) => setHistorySearch(e.target.value)}
+   912→                placeholder="搜索对话..."
+   913→                className="bg-zinc-800 border-zinc-700 text-white text-xs h-7 pl-7"
+   914→              />
+   915→            </div>
+   916→            {/* New Category Input */}
+   917→            {showNewCategory && (
+   918→              <div className="flex items-center gap-1.5">
+   919→                <Input
+   920→                  value={newCategoryName}
+   921→                  onChange={(e) => setNewCategoryName(e.target.value)}
+   922→                  placeholder="分类名称"
+   923→                  className="bg-zinc-800 border-zinc-700 text-white text-xs h-7 flex-1"
+   924→                  onKeyDown={(e) => {
+   925→                    if (e.key === 'Enter' && newCategoryName.trim()) {
+   926→                      setShowNewCategory(false);
+   927→                      setNewCategoryName('');
+   928→                      toast.success(`分类"${newCategoryName}"已创建（在保存对话时可选）`);
+   929→                    }
+   930→                  }}
+   931→                />
+   932→                <Button
+   933→                  size="sm"
+   934→                  className="h-7 bg-emerald-600 hover:bg-emerald-700 text-white px-2"
+   935→                  onClick={() => {
+   936→                    if (newCategoryName.trim()) {
+   937→                      setShowNewCategory(false);
+   938→                      toast.success(`分类"${newCategoryName}"已创建（在保存对话时可选）`);
+   939→                      setNewCategoryName('');
+   940→                    }
+   941→                  }}
+   942→                >
+   943→                  <Check className="h-3 w-3" />
+   944→                </Button>
+   945→              </div>
+   946→            )}
+   947→          </div>
+   948→
+   949→          {/* Conversation List */}
+   950→          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+   951→            {filteredConversations ? (
+   952→              // Search results
+   953→              filteredConversations.length === 0 ? (
+   954→                <p className="text-xs text-zinc-500 text-center py-4">未找到匹配的对话</p>
+   955→              ) : (
+   956→                filteredConversations.map((conv) => (
+   957→                  <button
+   958→                    key={conv.id}
+   959→                    onClick={() => loadConversation(conv)}
+   960→                    className={`w-full text-left p-2 rounded-lg text-xs transition-colors group ${
+   961→                      activeConversationId === conv.id
+   962→                        ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+   963→                        : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+   964→                    }`}
+   965→                  >
+   966→                    <div className="flex items-center justify-between">
+   967→                      <span className="truncate font-medium">{conv.title}</span>
+   968→                      <button
+   969→                        onClick={(e) => { e.stopPropagation(); deleteConversation(conv.id); }}
+   970→                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:text-red-400 transition-all"
+   971→                      >
+   972→                        <Trash2 className="h-3 w-3" />
+   973→                      </button>
+   974→                    </div>
+   975→                    <p className="text-[10px] text-zinc-600 mt-0.5">
+   976→                      {new Date(conv.updatedAt).toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+   977→                    </p>
+   978→                  </button>
+   979→                ))
+   980→              )
+   981→            ) : (
+   982→              // Grouped by category
+   983→              Object.entries(groupedConversations).map(([category, convs]) => (
+   984→                <div key={category}>
+   985→                  <div className="flex items-center justify-between px-2 py-1.5">
+   986→                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-500">
+   987→                      <Folder className="h-3 w-3" />
+   988→                      {categoryLabels[category] || category}
+   989→                    </div>
+   990→                    {category !== 'default' && (
+   991→                      <button
+   992→                        onClick={() => deleteCategory(category)}
+   993→                        className="p-0.5 rounded text-zinc-600 hover:text-red-400 transition-colors"
+   994→                        title="删除分类"
+   995→                      >
+   996→                        <Trash2 className="h-3 w-3" />
+   997→                      </button>
+   998→                    )}
+   999→                  </div>
+  1000→                  <div className="space-y-0.5 ml-1">
+  1001→                    {convs.map((conv) => (
+  1002→                      <button
+  1003→                        key={conv.id}
+  1004→                        onClick={() => loadConversation(conv)}
+  1005→                        className={`w-full text-left p-2 rounded-lg text-xs transition-colors group ${
+  1006→                          activeConversationId === conv.id
+  1007→                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+  1008→                            : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+  1009→                        }`}
+  1010→                      >
+  1011→                        <div className="flex items-center justify-between">
+  1012→                          <span className="truncate font-medium">{conv.title}</span>
+  1013→                          <button
+  1014→                            onClick={(e) => { e.stopPropagation(); deleteConversation(conv.id); }}
+  1015→                            className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:text-red-400 transition-all"
+  1016→                          >
+  1017→                            <Trash2 className="h-3 w-3" />
+  1018→                          </button>
+  1019→                        </div>
+  1020→                        <p className="text-[10px] text-zinc-600 mt-0.5">
+  1021→                          {new Date(conv.updatedAt).toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+  1022→                          {' · '}{conv.messages.length}条消息
+  1023→                        </p>
+  1024→                      </button>
+  1025→                    ))}
+  1026→                  </div>
+  1027→                </div>
+  1028→              ))
+  1029→            )}
+  1030→            {conversations.length === 0 && (
+  1031→              <p className="text-xs text-zinc-500 text-center py-8">暂无对话历史</p>
+  1032→            )}
+  1033→          </div>
+  1034→        </div>
+  1035→
+  1036→        {/* History overlay for mobile */}
+  1037→        {showHistory && (
+  1038→          <div
+  1039→            className="fixed inset-0 bg-black/50 z-10 lg:hidden"
+  1040→            onClick={() => setShowHistory(false)}
+  1041→          />
+  1042→        )}
+  1043→
+  1044→        {/* ============ Chat Panel ============ */}
+  1045→        <div className="flex-1 flex flex-col min-w-0">
+  1046→          {/* Chat Messages */}
+  1047→          <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+  1048→            {messages.length === 0 ? (
+  1049→              <div className="h-full flex items-center justify-center">
+  1050→                <div className="text-center max-w-md">
+  1051→                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-500/10 to-indigo-500/10 border border-violet-500/20 flex items-center justify-center mx-auto mb-4">
+  1052→                    <Bot className="h-8 w-8 text-violet-400" />
+  1053→                  </div>
+  1054→                  <h3 className="text-lg font-semibold text-zinc-300 mb-2">开始与 {settings.name} 对话</h3>
+  1055→                  <p className="text-zinc-500 text-sm mb-4">配置模型参数后，输入消息开始智能对话</p>
+  1056→                  <div className="flex flex-wrap gap-2 justify-center">
+  1057→                    {['介绍一下你自己', '帮我写一篇关于AI的文章', '解释什么是大语言模型', '用Python写一个快速排序'].map((suggestion) => (
+  1058→                      <button
+  1059→                        key={suggestion}
+  1060→                        onClick={() => setInputMessage(suggestion)}
+  1061→                        className="px-3 py-1.5 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-400 text-xs hover:text-white hover:border-zinc-600 transition-colors"
+  1062→                      >
+  1063→                        {suggestion}
+  1064→                      </button>
+  1065→                    ))}
+  1066→                  </div>
+  1067→                </div>
+  1068→              </div>
+  1069→            ) : (
+  1070→              <AnimatePresence>
+  1071→                {messages.map((msg, idx) => (
+  1072→                  <MessageBubble
+  1073→                    key={idx}
+  1074→                    msg={msg}
+  1075→                    onCopy={copyMessage}
+  1076→                    onRegenerate={regenerateLastResponse}
+  1077→                    onFollowUp={handleFollowUp}
+  1078→                    isLast={idx === messages.length - 1}
+  1079→                    isLoading={chatLoading}
+  1080→                  />
+  1081→                ))}
+  1082→              </AnimatePresence>
+  1083→            )}
+  1084→
+  1085→            {/* Loading indicator (when waiting for first stream chunk) */}
+  1086→            {chatLoading && messages.length > 0 && messages[messages.length - 1]?.role !== 'assistant' && (
+  1087→              <div className="flex gap-3">
+  1088→                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shrink-0">
+  1089→                  <Bot className="h-4 w-4 text-white" />
+  1090→                </div>
+  1091→                <div className="bg-zinc-800 border border-zinc-700 rounded-2xl px-4 py-3">
+  1092→                  <div className="flex items-center gap-1.5">
+  1093→                    <div className="w-2 h-2 bg-violet-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+  1094→                    <div className="w-2 h-2 bg-violet-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+  1095→                    <div className="w-2 h-2 bg-violet-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+  1096→                  </div>
+  1097→                </div>
+  1098→              </div>
+  1099→            )}
+  1100→
+  1101→            {/* Streaming indicator */}
+  1102→            {chatLoading && messages.length > 0 && messages[messages.length - 1]?.role === 'assistant' && messages[messages.length - 1]?.content && (
+  1103→              <div className="flex items-center gap-1 text-xs text-violet-400/60 pl-11">
+  1104→                <div className="w-1 h-1 bg-violet-400 rounded-full animate-pulse" />
+  1105→                生成中...
+  1106→              </div>
+  1107→            )}
+  1108→
+  1109→            <div ref={chatEndRef} />
+  1110→          </div>
+  1111→
+  1112→          {/* Follow-up Quote */}
+  1113→          {followUpQuote && (
+  1114→            <div className="px-4 md:px-6 py-2 border-t border-zinc-800 bg-zinc-900/50">
+  1115→              <div className="flex items-start gap-2 max-w-3xl mx-auto">
+  1116→                <MessageCircle className="h-4 w-4 text-violet-400 shrink-0 mt-0.5" />
+  1117→                <div className="flex-1 min-w-0">
+  1118→                  <p className="text-[10px] text-violet-400 mb-0.5">追问引用</p>
+  1119→                  <p className="text-xs text-zinc-400 line-clamp-2">{followUpQuote}</p>
+  1120→                </div>
+  1121→                <button
+  1122→                  onClick={() => setFollowUpQuote(null)}
+  1123→                  className="text-zinc-500 hover:text-zinc-300 shrink-0"
+  1124→                >
+  1125→                  <X className="h-3.5 w-3.5" />
+  1126→                </button>
+  1127→              </div>
+  1128→            </div>
+  1129→          )}
+  1130→
+  1131→          {/* Input Area */}
+  1132→          <div className="border-t border-zinc-800 bg-zinc-900/80 backdrop-blur-xl p-3 md:p-4">
+  1133→            <div className="flex items-end gap-2 max-w-3xl mx-auto">
+  1134→              <div className="flex-1 relative">
+  1135→                <textarea
+  1136→                  ref={inputRef}
+  1137→                  value={inputMessage}
+  1138→                  onChange={(e) => setInputMessage(e.target.value)}
+  1139→                  onKeyDown={(e) => {
+  1140→                    if (e.key === 'Enter' && !e.shiftKey) {
+  1141→                      e.preventDefault();
+  1142→                      if (chatLoading) {
+  1143→                        stopGeneration();
+  1144→                      } else {
+  1145→                        sendMessage();
+  1146→                      }
+  1147→                    }
+  1148→                  }}
+  1149→                  placeholder={chatLoading ? '按 Enter 停止生成...' : `输入消息与 ${settings.name} 对话...`}
+  1150→                  rows={1}
+  1151→                  className="w-full bg-zinc-800 border border-zinc-700 text-white rounded-xl px-4 py-2.5 text-sm resize-none focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 placeholder:text-zinc-500 min-h-[42px] max-h-32"
+  1152→                  style={{ height: 'auto' }}
+  1153→                  onInput={(e) => {
+  1154→                    const target = e.target as HTMLTextAreaElement;
+  1155→                    target.style.height = 'auto';
+  1156→                    target.style.height = Math.min(target.scrollHeight, 128) + 'px';
+  1157→                  }}
+  1158→                />
+  1159→              </div>
+  1160→              {chatLoading ? (
+  1161→                <Button
+  1162→                  onClick={stopGeneration}
+  1163→                  className="bg-red-600 hover:bg-red-700 text-white h-[42px] w-[42px] p-0 rounded-xl shrink-0"
+  1164→                  title="停止生成"
+  1165→                >
+  1166→                  <Square className="h-4 w-4" />
+  1167→                </Button>
+  1168→              ) : (
+  1169→                <Button
+  1170→                  onClick={sendMessage}
+  1171→                  disabled={!inputMessage.trim()}
+  1172→                  className="bg-emerald-600 hover:bg-emerald-700 text-white h-[42px] w-[42px] p-0 rounded-xl shrink-0"
+  1173→                >
+  1174→                  <Send className="h-4 w-4" />
+  1175→                </Button>
+  1176→              )}
+  1177→            </div>
+  1178→            <div className="flex items-center justify-between mt-1.5 max-w-3xl mx-auto">
+  1179→              <p className="text-[10px] text-zinc-600">
+  1180→                Enter 发送 · Shift+Enter 换行 · 支持Markdown
+  1181→              </p>
+  1182→              <div className="flex items-center gap-2">
+  1183→                {messages.length > 0 && (
+  1184→                  <button
+  1185→                    onClick={exportMarkdown}
+  1186→                    className="text-[10px] text-zinc-600 hover:text-zinc-400 flex items-center gap-1 transition-colors"
+  1187→                  >
+  1188→                    <Download className="h-3 w-3" /> MD
+  1189→                  </button>
+  1190→                )}
+  1191→                {messages.length > 0 && (
+  1192→                  <button
+  1193→                    onClick={exportHTML}
+  1194→                    className="text-[10px] text-zinc-600 hover:text-zinc-400 flex items-center gap-1 transition-colors"
+  1195→                  >
+  1196→                    <Download className="h-3 w-3" /> HTML
+  1197→                  </button>
+  1198→                )}
+  1199→              </div>
+  1200→            </div>
+  1201→          </div>
+  1202→        </div>
+  1203→
+  1204→        {/* ============ Settings Panel ============ */}
+  1205→        <div className={`${showSettings ? 'translate-x-0' : 'translate-x-full'} fixed lg:relative right-0 z-20 lg:z-auto w-80 lg:w-80 xl:w-96 h-[calc(100vh-3.75rem)] bg-zinc-900 border-l border-zinc-800 transition-transform duration-300 overflow-y-auto shrink-0`}>
+  1206→          <div className="p-4 md:p-5 space-y-4">
+  1207→            {/* Settings Header */}
+  1208→            <div className="flex items-center justify-between">
+  1209→              <h3 className="text-sm font-semibold text-zinc-300">AI 设置</h3>
+  1210→              <Button
+  1211→                variant="ghost"
+  1212→                size="sm"
+  1213→                onClick={() => setShowSettings(false)}
+  1214→                className="text-zinc-400 h-7 w-7 p-0"
+  1215→              >
+  1216→                <X className="h-4 w-4" />
+  1217→              </Button>
+  1218→            </div>
+  1219→
+  1220→            {/* Settings Tabs */}
+  1221→            <Tabs value={settingsTab} onValueChange={setSettingsTab}>
+  1222→              <TabsList className="bg-zinc-800 border-zinc-700 w-full">
+  1223→                <TabsTrigger value="general" className="text-xs flex-1">通用</TabsTrigger>
+  1224→                <TabsTrigger value="models" className="text-xs flex-1">模型配置</TabsTrigger>
+  1225→              </TabsList>
+  1226→
+  1227→              {/* General Tab */}
+  1228→              <TabsContent value="general" className="space-y-4 mt-4">
+  1229→                {/* AI Name */}
+  1230→                <div>
+  1231→                  <Label className="text-zinc-300 flex items-center gap-1.5 text-xs">
+  1232→                    <Bot className="h-3.5 w-3.5" />
+  1233→                    AI 名称
+  1234→                  </Label>
+  1235→                  <Input
+  1236→                    value={settings.name}
+  1237→                    onChange={(e) => setSettings({ ...settings, name: e.target.value })}
+  1238→                    placeholder="AI助手"
+  1239→                    className="bg-zinc-800 border-zinc-700 text-white mt-1.5 text-sm h-9"
+  1240→                  />
+  1241→                </div>
+  1242→
+  1243→                {/* Provider */}
+  1244→                <div>
+  1245→                  <Label className="text-zinc-300 flex items-center gap-1.5 text-xs">
+  1246→                    <Globe className="h-3.5 w-3.5" />
+  1247→                    默认提供商
+  1248→                  </Label>
+  1249→                  <Select value={settings.provider} onValueChange={(v) => {
+  1250→                    const baseUrl = providerOptions.find(p => p.value === v)?.baseUrl || '';
+  1251→                    setSettings({ ...settings, provider: v, customBaseUrl: baseUrl });
+  1252→                  }}>
+  1253→                    <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white mt-1.5 w-full text-sm h-9">
+  1254→                      <SelectValue />
+  1255→                    </SelectTrigger>
+  1256→                    <SelectContent className="bg-zinc-900 border-zinc-800">
+  1257→                      {providerOptions.map((opt) => (
+  1258→                        <SelectItem key={opt.value} value={opt.value} className="text-white">
+  1259→                          {opt.label}
+  1260→                        </SelectItem>
+  1261→                      ))}
+  1262→                    </SelectContent>
+  1263→                  </Select>
+  1264→                </div>
+  1265→
+  1266→                {/* Custom Base URL (for custom/openai-compatible) */}
+  1267→                {settings.provider === 'custom' && (
+  1268→                  <div>
+  1269→                    <Label className="text-zinc-300 flex items-center gap-1.5 text-xs">
+  1270→                      <Link className="h-3.5 w-3.5" />
+  1271→                      Base URL
+  1272→                    </Label>
+  1273→                    <Input
+  1274→                      value={settings.customBaseUrl}
+  1275→                      onChange={(e) => setSettings({ ...settings, customBaseUrl: e.target.value })}
+  1276→                      placeholder="https://api.example.com/v1"
+  1277→                      className="bg-zinc-800 border-zinc-700 text-white mt-1.5 text-sm h-9"
+  1278→                    />
+  1279→                    <p className="text-[10px] text-zinc-600 mt-1">支持任何OpenAI兼容API（如硅基流动/SiliconFlow）</p>
+  1280→                  </div>
+  1281→                )}
+  1282→
+  1283→                {/* API Key */}
+  1284→                <div>
+  1285→                  <Label className="text-zinc-300 flex items-center gap-1.5 text-xs">
+  1286→                    <Key className="h-3.5 w-3.5" />
+  1287→                    默认 API Key
+  1288→                  </Label>
+  1289→                  <Input
+  1290→                    type="password"
+  1291→                    value={settings.apiKey}
+  1292→                    onChange={(e) => setSettings({ ...settings, apiKey: e.target.value })}
+  1293→                    placeholder="sk-..."
+  1294→                    className="bg-zinc-800 border-zinc-700 text-white mt-1.5 text-sm h-9"
+  1295→                  />
+  1296→                  <p className="text-[10px] text-zinc-600 mt-1">密钥将安全存储在服务器端</p>
+  1297→                </div>
+  1298→
+  1299→                {/* Model */}
+  1300→                <div>
+  1301→                  <Label className="text-zinc-300 flex items-center gap-1.5 text-xs">
+  1302→                    <Zap className="h-3.5 w-3.5" />
+  1303→                    默认模型名称
+  1304→                  </Label>
+  1305→                  <Input
+  1306→                    value={settings.model}
+  1307→                    onChange={(e) => setSettings({ ...settings, model: e.target.value })}
+  1308→                    placeholder="例如：glm-4-flash"
+  1309→                    className="bg-zinc-800 border-zinc-700 text-white mt-1.5 text-sm h-9"
+  1310→                  />
+  1311→                </div>
+  1312→
+  1313→                {/* System Prompt */}
+  1314→                <div>
+  1315→                  <Label className="text-zinc-300 flex items-center gap-1.5 text-xs">
+  1316→                    <MessageSquare className="h-3.5 w-3.5" />
+  1317→                    系统提示词
+  1318→                  </Label>
+  1319→                  <Textarea
+  1320→                    value={settings.systemPrompt}
+  1321→                    onChange={(e) => setSettings({ ...settings, systemPrompt: e.target.value })}
+  1322→                    placeholder="设定AI的角色和行为..."
+  1323→                    rows={4}
+  1324→                    className="bg-zinc-800 border-zinc-700 text-white mt-1.5 text-sm"
+  1325→                  />
+  1326→                </div>
+  1327→
+  1328→                {/* Temperature */}
+  1329→                <div>
+  1330→                  <Label className="text-zinc-300 flex items-center gap-1.5 text-xs">
+  1331→                    <Thermometer className="h-3.5 w-3.5" />
+  1332→                    Temperature: {settings.temperature.toFixed(1)}
+  1333→                  </Label>
+  1334→                  <Slider
+  1335→                    value={[settings.temperature]}
+  1336→                    onValueChange={([v]) => setSettings({ ...settings, temperature: v })}
+  1337→                    min={0}
+  1338→                    max={2}
+  1339→                    step={0.1}
+  1340→                    className="mt-2"
+  1341→                  />
+  1342→                  <div className="flex justify-between text-[10px] text-zinc-600 mt-1">
+  1343→                    <span>精确 (0)</span>
+  1344→                    <span>创造 (2)</span>
+  1345→                  </div>
+  1346→                </div>
+  1347→
+  1348→                {/* Max Tokens */}
+  1349→                <div>
+  1350→                  <Label className="text-zinc-300 flex items-center gap-1.5 text-xs">
+  1351→                    <Hash className="h-3.5 w-3.5" />
+  1352→                    最大 Tokens
+  1353→                  </Label>
+  1354→                  <Input
+  1355→                    type="number"
+  1356→                    value={settings.maxTokens}
+  1357→                    onChange={(e) => setSettings({ ...settings, maxTokens: parseInt(e.target.value) || 2048 })}
+  1358→                    min={256}
+  1359→                    max={128000}
+  1360→                    className="bg-zinc-800 border-zinc-700 text-white mt-1.5 text-sm h-9"
+  1361→                  />
+  1362→                </div>
+  1363→
+  1364→                {/* Toggles */}
+  1365→                <div className="space-y-3">
+  1366→                  <div className="flex items-center justify-between p-3 rounded-lg bg-zinc-800/50">
+  1367→                    <div>
+  1368→                      <p className="text-sm text-zinc-300">流式输出</p>
+  1369→                      <p className="text-[10px] text-zinc-500">实时逐字返回AI回复</p>
+  1370→                    </div>
+  1371→                    <Switch
+  1372→                      checked={settings.stream}
+  1373→                      onCheckedChange={(checked) => setSettings({ ...settings, stream: checked })}
+  1374→                      className="data-[state=checked]:bg-emerald-600"
+  1375→                    />
+  1376→                  </div>
+  1377→                  <div className="flex items-center justify-between p-3 rounded-lg bg-zinc-800/50">
+  1378→                    <div>
+  1379→                      <p className="text-sm text-zinc-300">多轮对话</p>
+  1380→                      <p className="text-[10px] text-zinc-500">保留历史消息上下文</p>
+  1381→                    </div>
+  1382→                    <Switch
+  1383→                      checked={settings.multiTurn}
+  1384→                      onCheckedChange={(checked) => setSettings({ ...settings, multiTurn: checked })}
+  1385→                      className="data-[state=checked]:bg-emerald-600"
+  1386→                    />
+  1387→                  </div>
+  1388→                </div>
+  1389→              </TabsContent>
+  1390→
+  1391→              {/* Models Tab */}
+  1392→              <TabsContent value="models" className="space-y-4 mt-4">
+  1393→                <p className="text-xs text-zinc-500">
+  1394→                  为不同用途配置独立模型。留空则使用默认配置。
+  1395→                </p>
+  1396→
+  1397→                <ModelConfigSection
+  1398→                  title="文本模型（主对话）"
+  1399→                  icon={MessageSquare}
+  1400→                  config={settings.modelConfigs.text}
+  1401→                  onChange={(config) => setSettings({
+  1402→                    ...settings,
+  1403→                    modelConfigs: { ...settings.modelConfigs, text: config },
+  1404→                  })}
+  1405→                />
+  1406→
+  1407→                <ModelConfigSection
+  1408→                  title="视觉模型（图像理解）"
+  1409→                  icon={ImageIcon}
+  1410→                  config={settings.modelConfigs.vision}
+  1411→                  onChange={(config) => setSettings({
+  1412→                    ...settings,
+  1413→                    modelConfigs: { ...settings.modelConfigs, vision: config },
+  1414→                  })}
+  1415→                />
+  1416→
+  1417→                <ModelConfigSection
+  1418→                  title="语音识别（ASR）"
+  1419→                  icon={Mic}
+  1420→                  config={settings.modelConfigs.asr}
+  1421→                  onChange={(config) => setSettings({
+  1422→                    ...settings,
+  1423→                    modelConfigs: { ...settings.modelConfigs, asr: config },
+  1424→                  })}
+  1425→                />
+  1426→
+  1427→                <ModelConfigSection
+  1428→                  title="语音合成（TTS）"
+  1429→                  icon={Volume2}
+  1430→                  config={settings.modelConfigs.tts}
+  1431→                  onChange={(config) => setSettings({
+  1432→                    ...settings,
+  1433→                    modelConfigs: { ...settings.modelConfigs, tts: config },
+  1434→                  })}
+  1435→                />
+  1436→              </TabsContent>
+  1437→            </Tabs>
+  1438→
+  1439→            {/* Save Button */}
+  1440→            <Button
+  1441→              onClick={saveSettings}
+  1442→              disabled={settingsLoading}
+  1443→              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white gap-2"
+  1444→            >
+  1445→              {settingsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+  1446→              保存设置
+  1447→            </Button>
+  1448→          </div>
+  1449→        </div>
+  1450→
+  1451→        {/* Settings overlay */}
+  1452→        {showSettings && (
+  1453→          <div
+  1454→            className="fixed inset-0 bg-black/50 z-10 lg:hidden"
+  1455→            onClick={() => setShowSettings(false)}
+  1456→          />
+  1457→        )}
+  1458→      </div>
+  1459→    </AdminLayoutInner>
+  1460→  );
+  1461→}
+  1462→

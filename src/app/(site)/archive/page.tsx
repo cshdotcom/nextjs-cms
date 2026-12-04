@@ -15,7 +15,7 @@ import {
 import {
   Collapsible, CollapsibleTrigger, CollapsibleContent,
 } from '@/components/ui/collapsible';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, type Variants } from 'framer-motion';
 import {
   Calendar, BookOpen, Archive, ChevronRight, Home, Search,
   ChevronDown, ChevronUp, TrendingUp,
@@ -39,21 +39,30 @@ interface YearGroup {
   months: { month: string; articles: ArticleItem[] }[];
 }
 
-const containerVariants = {
+const containerVariants: Variants = {
   hidden: { opacity: 0 },
   visible: { opacity: 1, transition: { staggerChildren: 0.08 } },
 };
 
-const itemVariants = {
+const itemVariants: Variants = {
   hidden: { opacity: 0, y: 15 },
   visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: 'easeOut' } },
 };
+
+// Alphabet letters for the A-Z filter
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+
+function titleLetter(title: string): string {
+  const firstChar = title.trim().charAt(0).toUpperCase();
+  return /[A-Z]/.test(firstChar) ? firstChar : '#';
+}
 
 export default function ArchivePage() {
   const [allGroups, setAllGroups] = useState<YearGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
+  const [alphaFilter, setAlphaFilter] = useState<string>('');
   const [openYears, setOpenYears] = useState<Record<string, boolean>>({});
   const [openMonths, setOpenMonths] = useState<Record<string, boolean>>({});
 
@@ -105,23 +114,33 @@ export default function ArchivePage() {
     '09': '九月', '10': '十月', '11': '十一月', '12': '十二月',
   };
 
-  // Filter articles based on search
+  // Filter articles based on search and letter
   const groups = useMemo(() => {
-    if (!searchQuery.trim()) return allGroups;
     const query = searchQuery.toLowerCase();
     return allGroups.map(group => ({
       ...group,
       months: group.months.map(mg => ({
         ...mg,
-        articles: mg.articles.filter(a =>
-          a.title.toLowerCase().includes(query) ||
-          a.excerpt?.toLowerCase().includes(query) ||
-          a.category?.name.toLowerCase().includes(query) ||
-          a.tags?.some(t => t.name.toLowerCase().includes(query))
-        ),
+        articles: mg.articles.filter(a => {
+          if (alphaFilter && titleLetter(a.title) !== alphaFilter) return false;
+          if (!query) return true;
+          return (
+            a.title.toLowerCase().includes(query) ||
+            a.excerpt?.toLowerCase().includes(query) ||
+            a.category?.name.toLowerCase().includes(query) ||
+            a.tags?.some(t => t.name.toLowerCase().includes(query))
+          );
+        }),
       })).filter(mg => mg.articles.length > 0),
     })).filter(group => group.months.length > 0);
-  }, [allGroups, searchQuery]);
+  }, [allGroups, searchQuery, alphaFilter]);
+
+  // Letters that actually have articles (for the filter bar)
+  const availableLetters = useMemo(() => {
+    const set = new Set<string>();
+    for (const g of allGroups) for (const m of g.months) for (const a of m.articles) set.add(titleLetter(a.title));
+    return set;
+  }, [allGroups]);
 
   // Heat map data: articles per month over last 12 months
   const heatMapData = useMemo(() => {
@@ -290,6 +309,44 @@ export default function ArchivePage() {
             )}
           </motion.div>
 
+          {/* A-Z + # letter filter */}
+          <motion.div
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.25 }}
+            className="mb-6 flex flex-wrap items-center gap-1"
+          >
+            <Button
+              variant={alphaFilter === '' ? 'default' : 'ghost'}
+              size="sm"
+              onClick={() => setAlphaFilter('')}
+              className={`h-7 px-2.5 text-xs ${alphaFilter === '' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              全部
+            </Button>
+            {ALPHABET.map(letter => (
+              <Button
+                key={letter}
+                variant={alphaFilter === letter ? 'default' : 'ghost'}
+                size="sm"
+                disabled={!availableLetters.has(letter)}
+                onClick={() => setAlphaFilter(alphaFilter === letter ? '' : letter)}
+                className={`h-7 w-7 p-0 text-xs ${alphaFilter === letter ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'text-muted-foreground/60 hover:text-foreground'}`}
+              >
+                {letter}
+              </Button>
+            ))}
+            <Button
+              variant={alphaFilter === '#' ? 'default' : 'ghost'}
+              size="sm"
+              disabled={!availableLetters.has('#')}
+              onClick={() => setAlphaFilter(alphaFilter === '#' ? '' : '#')}
+              className={`h-7 w-7 p-0 text-xs ${alphaFilter === '#' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'text-muted-foreground/60 hover:text-foreground'}`}
+            >
+              #
+            </Button>
+          </motion.div>
+
           {loading ? (
             <div className="space-y-8">
               {[1, 2, 3].map(i => (
@@ -313,14 +370,14 @@ export default function ArchivePage() {
                 <BookOpen className="h-10 w-10 text-emerald-500/40" />
               </div>
               <h3 className="text-lg font-semibold mb-2">
-                {searchQuery ? '未找到匹配的文章' : '暂无文章'}
+                {searchQuery || alphaFilter ? '未找到匹配的文章' : '暂无文章'}
               </h3>
               <p className="text-muted-foreground mb-6">
-                {searchQuery ? '尝试不同的搜索关键词' : '还没有发布任何文章'}
+                {searchQuery || alphaFilter ? '尝试不同的搜索关键词或字母筛选' : '还没有发布任何文章'}
               </p>
-              {searchQuery && (
-                <Button variant="outline" size="sm" onClick={() => setSearchQuery('')} className="gap-1.5">
-                  清除搜索
+              {(searchQuery || alphaFilter) && (
+                <Button variant="outline" size="sm" onClick={() => { setSearchQuery(''); setAlphaFilter(''); }} className="gap-1.5">
+                  清除筛选
                 </Button>
               )}
             </motion.div>

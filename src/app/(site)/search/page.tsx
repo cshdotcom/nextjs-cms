@@ -57,6 +57,7 @@ interface CategoryItem {
   id: string;
   name: string;
   slug: string;
+  _count?: { articles: number };
 }
 
 interface TagItem {
@@ -159,6 +160,12 @@ function SearchContent() {
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [selectedTag, setSelectedTag] = useState<string>('');
   const [showFilters, setShowFilters] = useState(false);
+  // Time (date range) + letter filters, applied client-side on the result page
+  const [dateFrom, setDateFrom] = useState<string>('');
+  const [dateTo, setDateTo] = useState<string>('');
+  const [alphaFilter, setAlphaFilter] = useState<string>('');
+
+  const ALPHABET = useMemo(() => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), []);
 
   // Debounce search query
   useEffect(() => {
@@ -240,9 +247,37 @@ function SearchContent() {
   const clearFilters = () => {
     setSelectedCategory('');
     setSelectedTag('');
+    setDateFrom('');
+    setDateTo('');
+    setAlphaFilter('');
   };
 
-  const hasActiveFilters = selectedCategory || selectedTag;
+  const hasActiveFilters = selectedCategory || selectedTag || dateFrom || dateTo || alphaFilter;
+
+  // Results after client-side time/letter filtering
+  const visibleResults = useMemo(() => {
+    return results.filter((article) => {
+      if (alphaFilter) {
+        const firstChar = (article.title || '').trim().charAt(0).toUpperCase();
+        const letter = /[A-Z]/.test(firstChar) ? firstChar : '#';
+        if (letter !== alphaFilter) return false;
+      }
+      if (dateFrom || dateTo) {
+        const ts = new Date(article.publishedAt || article.createdAt).getTime();
+        if (dateFrom) {
+          const from = new Date(dateFrom);
+          from.setHours(0, 0, 0, 0);
+          if (ts < from.getTime()) return false;
+        }
+        if (dateTo) {
+          const to = new Date(dateTo);
+          to.setHours(23, 59, 59, 999);
+          if (ts > to.getTime()) return false;
+        }
+      }
+      return true;
+    });
+  }, [results, alphaFilter, dateFrom, dateTo]);
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
@@ -304,7 +339,7 @@ function SearchContent() {
                   {showFilters ? '收起筛选' : '展开筛选'}
                   {hasActiveFilters && (
                     <Badge className="ml-1 bg-emerald-500 text-white text-[10px] px-1.5 py-0">
-                      {(selectedCategory ? 1 : 0) + (selectedTag ? 1 : 0)}
+                      {(selectedCategory ? 1 : 0) + (selectedTag ? 1 : 0) + (dateFrom || dateTo ? 1 : 0) + (alphaFilter ? 1 : 0)}
                     </Badge>
                   )}
                 </Button>
@@ -347,6 +382,11 @@ function SearchContent() {
                                 className={`text-xs h-7 ${selectedCategory === cat.id ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''}`}
                               >
                                 {cat.name}
+                                {cat._count?.articles !== undefined && (
+                                  <span className={`ml-1 text-[10px] ${selectedCategory === cat.id ? 'text-white/80' : 'text-muted-foreground'}`}>
+                                    {cat._count.articles}
+                                  </span>
+                                )}
                               </Button>
                             ))}
                           </div>
@@ -385,6 +425,61 @@ function SearchContent() {
                           </div>
                         </div>
                       )}
+                      {/* Time range (date) filter */}
+                      <div>
+                        <p className="text-xs font-medium text-muted-foreground mb-2">时间范围</p>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="date"
+                            value={dateFrom}
+                            onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+                            className="h-7 text-xs w-[150px]"
+                            aria-label="开始日期"
+                          />
+                          <span className="text-xs text-muted-foreground">至</span>
+                          <Input
+                            type="date"
+                            value={dateTo}
+                            onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+                            className="h-7 text-xs w-[150px]"
+                            aria-label="结束日期"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Letter (A-Z + #) filter */}
+                      <div>
+                        <p className="text-xs font-medium text-muted-foreground mb-2">标题首字母</p>
+                        <div className="flex flex-wrap gap-1">
+                          <Button
+                            variant={!alphaFilter ? 'default' : 'outline'}
+                            size="sm"
+                            onClick={() => setAlphaFilter('')}
+                            className={`text-xs h-7 px-2 ${!alphaFilter ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''}`}
+                          >
+                            全部
+                          </Button>
+                          {ALPHABET.map((letter) => (
+                            <Button
+                              key={letter}
+                              variant={alphaFilter === letter ? 'default' : 'outline'}
+                              size="sm"
+                              onClick={() => setAlphaFilter(alphaFilter === letter ? '' : letter)}
+                              className={`text-xs h-7 w-7 p-0 ${alphaFilter === letter ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''}`}
+                            >
+                              {letter}
+                            </Button>
+                          ))}
+                          <Button
+                            variant={alphaFilter === '#' ? 'default' : 'outline'}
+                            size="sm"
+                            onClick={() => setAlphaFilter(alphaFilter === '#' ? '' : '#')}
+                            className={`text-xs h-7 w-7 p-0 ${alphaFilter === '#' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''}`}
+                          >
+                            #
+                          </Button>
+                        </div>
+                      </div>
                     </div>
                   </motion.div>
                 )}
@@ -437,7 +532,7 @@ function SearchContent() {
           )}
 
           {/* No results state */}
-          {debouncedQuery && !loading && results.length === 0 && (
+          {debouncedQuery && !loading && visibleResults.length === 0 && (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -465,15 +560,15 @@ function SearchContent() {
 
           {/* Search Results */}
           <AnimatePresence mode="wait">
-            {results.length > 0 && (
+            {visibleResults.length > 0 && (
               <motion.div
-                key={debouncedQuery + page + selectedCategory + selectedTag}
+                key={debouncedQuery + page + selectedCategory + selectedTag + dateFrom + dateTo + alphaFilter}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 className="space-y-4"
               >
-                {results.map((article, idx) => (
+                {visibleResults.map((article, idx) => (
                   <motion.div
                     key={article.id}
                     initial={{ opacity: 0, y: 16 }}

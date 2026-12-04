@@ -60,7 +60,18 @@ export type BlockType =
   | 'code_preview'
   | 'embed'
   | 'rating'
-  | 'steps';
+  | 'steps'
+  | 'table'
+  | 'video'
+  | 'quote'
+  | 'columns'
+  | 'button'
+  | 'heading'
+  | 'list'
+  | 'code'
+  | 'math'
+  | 'card'
+  | 'charts';
 
 export interface HeroContent {
   title: string;
@@ -360,6 +371,113 @@ export interface StepsContent {
   style: 'numbered' | 'timeline' | 'card';
 }
 
+// ── Content Blocks (table / video / quote / columns / button / heading / list / code / math / card / charts) ──
+
+export interface TableCell {
+  /** Unique cell id used to track merges */
+  id: string;
+  text: string;
+  colSpan: number;
+  rowSpan: number;
+  /** True for header (th) cells */
+  header?: boolean;
+}
+
+export interface TableContent {
+  rows: TableCell[][];
+  /** Table caption rendered above the table */
+  caption?: string;
+  striped?: boolean;
+  bordered?: boolean;
+  firstRowHeader?: boolean;
+}
+
+export interface VideoContent {
+  title?: string;
+  url: string;
+  /** youtube | bilibili | direct mp4/webm */
+  type: 'youtube' | 'bilibili' | 'native';
+  /** Poster/cover image URL */
+  cover?: string;
+  autoplay?: boolean;
+  height?: string;
+}
+
+export interface QuoteContent {
+  text: string;
+  author?: string;
+  source?: string;
+  sourceUrl?: string;
+  align?: 'left' | 'center';
+}
+
+export interface ColumnsContent {
+  columns: { id: string; content: string }[];
+  gap?: 'sm' | 'md' | 'lg';
+  stackedOnMobile?: boolean;
+}
+
+export interface ButtonContent {
+  text: string;
+  url: string;
+  style: 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+  size: 'sm' | 'md' | 'lg';
+  align: 'left' | 'center' | 'right';
+  openInNewTab?: boolean;
+  fullWidth?: boolean;
+}
+
+export interface HeadingContent {
+  text: string;
+  level: 1 | 2 | 3 | 4;
+  align?: 'left' | 'center' | 'right';
+  id?: string;
+}
+
+export interface ListContent {
+  items: string[];
+  ordered: boolean;
+  start?: number;
+}
+
+export interface CodeContent {
+  code: string;
+  language: string;
+  title?: string;
+  showLineNumbers?: boolean;
+}
+
+export interface MathContent {
+  latex: string;
+  /** Inline vs display mode */
+  display?: boolean;
+  caption?: string;
+}
+
+export interface CardContent {
+  title: string;
+  text: string;
+  image?: string;
+  link?: string;
+  linkText?: string;
+  imagePosition?: 'top' | 'bottom' | 'left' | 'right' | 'none';
+}
+
+export interface ChartItem {
+  label: string;
+  value: number;
+  color?: string;
+}
+
+export interface ChartsContent {
+  title?: string;
+  chartType: 'bar' | 'line' | 'pie';
+  data: ChartItem[];
+  showLegend?: boolean;
+  showValues?: boolean;
+}
+
+
 // ── Block Content Map ──────────────────────────────────────
 
 export type BlockContentMap = {
@@ -392,6 +510,17 @@ export type BlockContentMap = {
   embed: EmbedContent;
   rating: RatingContent;
   steps: StepsContent;
+  table: TableContent;
+  video: VideoContent;
+  quote: QuoteContent;
+  columns: ColumnsContent;
+  button: ButtonContent;
+  heading: HeadingContent;
+  list: ListContent;
+  code: CodeContent;
+  math: MathContent;
+  card: CardContent;
+  charts: ChartsContent;
 };
 
 export const BLOCK_DEFAULTS: Record<BlockType, string> = {
@@ -661,6 +790,103 @@ export const BLOCK_DEFAULTS: Record<BlockType, string> = {
     ],
     style: 'numbered',
   } as StepsContent),
+  table: JSON.stringify({
+    caption: '',
+    striped: true,
+    bordered: true,
+    firstRowHeader: true,
+    rows: [
+      [
+        { id: 'r1c1', text: '产品', colSpan: 1, rowSpan: 1, header: true },
+        { id: 'r1c2', text: '价格', colSpan: 1, rowSpan: 1, header: true },
+        { id: 'r1c3', text: '评分', colSpan: 1, rowSpan: 1, header: true },
+      ],
+      [
+        { id: 'r2c1', text: '标准版', colSpan: 1, rowSpan: 1 },
+        { id: 'r2c2', text: '¥99/月', colSpan: 1, rowSpan: 1 },
+        { id: 'r2c3', text: '4.5', colSpan: 1, rowSpan: 1 },
+      ],
+      [
+        { id: 'r3c1', text: '专业版', colSpan: 1, rowSpan: 1 },
+        { id: 'r3c2', text: '¥299/月', colSpan: 1, rowSpan: 1 },
+        { id: 'r3c3', text: '5.0', colSpan: 1, rowSpan: 1 },
+      ],
+    ],
+  } as TableContent),
+  video: JSON.stringify({
+    title: '视频',
+    url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    type: 'youtube',
+    cover: '',
+    autoplay: false,
+    height: '450',
+  } as VideoContent),
+  quote: JSON.stringify({
+    text: 'stay hungry, stay foolish.',
+    author: 'Steve Jobs',
+    source: 'Stanford Commencement Address, 2005',
+    sourceUrl: '',
+    align: 'left',
+  } as QuoteContent),
+  columns: JSON.stringify({
+    columns: [
+      { id: 'col-1', content: '## 左侧栏目\n\n这里是左侧栏目的内容，支持 **Markdown** 语法。' },
+      { id: 'col-2', content: '## 右侧栏目\n\n这里是右侧栏目的内容，可以放置任意富文本。' },
+    ],
+    gap: 'md',
+    stackedOnMobile: true,
+  } as ColumnsContent),
+  button: JSON.stringify({
+    text: '点击这里',
+    url: '#',
+    style: 'primary',
+    size: 'md',
+    align: 'left',
+    openInNewTab: false,
+    fullWidth: false,
+  } as ButtonContent),
+  heading: JSON.stringify({
+    text: '标题文本',
+    level: 2,
+    align: 'left',
+    id: '',
+  } as HeadingContent),
+  list: JSON.stringify({
+    items: ['第一项内容', '第二项内容', '第三项内容'],
+    ordered: false,
+    start: 1,
+  } as ListContent),
+  code: JSON.stringify({
+    code: 'function greet(name: string) {\n  console.log(`Hello, ${name}!`);\n}\n\ngreet("World");',
+    language: 'typescript',
+    title: '',
+    showLineNumbers: true,
+  } as CodeContent),
+  math: JSON.stringify({
+    latex: 'E = mc^2',
+    display: true,
+    caption: '',
+  } as MathContent),
+  card: JSON.stringify({
+    title: '卡片标题',
+    text: '这是卡片的描述文本，可以简要介绍链接指向的内容。',
+    image: 'https://picsum.photos/seed/card-block/600/338',
+    link: '#',
+    linkText: '了解更多',
+    imagePosition: 'top',
+  } as CardContent),
+  charts: JSON.stringify({
+    title: '数据图表',
+    chartType: 'bar',
+    showLegend: true,
+    showValues: true,
+    data: [
+      { label: '一月', value: 120 },
+      { label: '二月', value: 200 },
+      { label: '三月', value: 150 },
+      { label: '四月', value: 310 },
+    ],
+  } as ChartsContent),
 };
 
 export const BLOCK_LABELS: Record<BlockType, string> = {
@@ -693,6 +919,17 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
   embed: '嵌入内容',
   rating: '评分',
   steps: '步骤',
+  table: '表格',
+  video: '视频',
+  quote: '引用',
+  columns: '分栏',
+  button: '按钮',
+  heading: '标题',
+  list: '列表',
+  code: '代码块',
+  math: '数学公式',
+  card: '卡片',
+  charts: '图表',
 };
 
 export const BLOCK_ICONS: Record<BlockType, string> = {
@@ -725,4 +962,15 @@ export const BLOCK_ICONS: Record<BlockType, string> = {
   embed: 'Globe',
   rating: 'Star',
   steps: 'ListOrdered',
+  table: 'Table',
+  video: 'Video',
+  quote: 'Quote',
+  columns: 'Columns',
+  button: 'MousePointerClick',
+  heading: 'Heading',
+  list: 'List',
+  code: 'Code2',
+  math: 'Sigma',
+  card: 'CreditCard',
+  charts: 'BarChart3',
 };

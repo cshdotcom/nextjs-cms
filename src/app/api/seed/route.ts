@@ -1,9 +1,22 @@
 import { db } from '@/lib/db';
 import { NextResponse } from 'next/server';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 import bcrypt from 'bcryptjs';
 
 export async function POST() {
   try {
+    // Seeding creates a superadmin account and demo content - never allow
+    // this to be triggered by unauthenticated requests.
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json({ error: '未授权，请先登录' }, { status: 401 });
+    }
+    const role = (session.user as { role?: string } | undefined)?.role;
+    if (role !== 'superadmin') {
+      return NextResponse.json({ error: '权限不足，仅超级管理员可执行初始化' }, { status: 403 });
+    }
+
     // Seed default admin
     const adminExists = await db.admin.findFirst();
     let adminId = adminExists?.id;

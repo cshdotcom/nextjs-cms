@@ -1,5 +1,6 @@
 import { db } from '@/lib/db';
 import { NextResponse } from 'next/server';
+import { submitToSearchEngines } from '@/lib/indexnow';
 
 export async function GET(request: Request) {
   try {
@@ -74,6 +75,13 @@ export async function POST(request: Request) {
       },
       include: { blocks: { orderBy: { order: 'asc' } }, children: true },
     });
+
+    // IndexNow / Bing submission for create-as-published (fire-and-forget,
+    // gated on the same config flags as the publish transition)
+    if (page.published) {
+      submitToSearchEngines(`/${page.slug}`, '(新页面)').catch(() => { /* ignore */ });
+    }
+
     return NextResponse.json(page, { status: 201 });
   } catch (error) {
     console.error('Failed to create page:', error);

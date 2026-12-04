@@ -1,0 +1,651 @@
+     1→     1→'use client';
+     2→     2→
+     3→     3→import { useEffect, useState, useCallback, Suspense, useRef, useMemo } from 'react';
+     4→     4→import { useSearchParams, useRouter } from 'next/navigation';
+     5→     5→import { SiteHeader } from '@/components/preview/site-header';
+     6→     6→import { SiteFooter } from '@/components/preview/site-footer';
+     7→     7→import { SiteSidebar } from '@/components/preview/site-sidebar';
+     8→     8→import { Card, CardContent } from '@/components/ui/card';
+     9→     9→import { Badge } from '@/components/ui/badge';
+    10→    10→import { Button } from '@/components/ui/button';
+    11→    11→import { Input } from '@/components/ui/input';
+    12→    12→import { motion, AnimatePresence } from 'framer-motion';
+    13→    13→import {
+    14→    14→  Search,
+    15→    15→  Calendar,
+    16→    16→  Eye,
+    17→    17→  Heart,
+    18→    18→  User,
+    19→    19→  BookOpen,
+    20→    20→  Filter,
+    21→    21→  X,
+    22→    22→  Loader2,
+    23→    23→  ChevronLeft,
+    24→    24→  ChevronRight,
+    25→    25→  Clock,
+    26→    26→  SearchX,
+    27→    27→  FileQuestion,
+    28→    28→} from 'lucide-react';
+    29→    29→import Link from 'next/link';
+    30→    30→import { format } from 'date-fns';
+    31→    31→
+    32→    32→interface SearchResult {
+    33→    33→  id: string;
+    34→    34→  slug: string;
+    35→    35→  title: string;
+    36→    36→  titleHighlighted: string;
+    37→    37→  subtitle?: string;
+    38→    38→  excerptHighlighted: string;
+    39→    39→  coverImage?: string;
+    40→    40→  publishedAt?: string;
+    41→    41→  createdAt: string;
+    42→    42→  views: number;
+    43→    43→  likes: number;
+    44→    44→  author?: { id: string; name?: string; username: string; avatar?: string };
+    45→    45→  category?: { id: string; name: string; slug: string } | null;
+    46→    46→  tags?: { id: string; name: string; slug: string; color?: string }[];
+    47→    47→}
+    48→    48→
+    49→    49→interface SearchResponse {
+    50→    50→  results: SearchResult[];
+    51→    51→  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+    52→    52→  searchTime: number;
+    53→    53→  query: string;
+    54→    54→}
+    55→    55→
+    56→    56→interface CategoryItem {
+    57→    57→  id: string;
+    58→    58→  name: string;
+    59→    59→  slug: string;
+    60→    60→}
+    61→    61→
+    62→    62→interface TagItem {
+    63→    63→  id: string;
+    64→    64→  name: string;
+    65→    65→  slug: string;
+    66→    66→  color?: string;
+    67→    67→}
+    68→    68→
+    69→    69→export default function SearchPage() {
+    70→    70→  return (
+    71→    71→    <Suspense
+    72→    72→      fallback={
+    73→    73→        <div className="min-h-screen flex flex-col bg-background">
+    74→    74→          <SiteHeader />
+    75→    75→          <main className="flex-1 flex items-center justify-center">
+    76→    76→            <Loader2 className="h-8 w-8 animate-spin text-emerald-500" />
+    77→    77→          </main>
+    78→    78→          <SiteFooter />
+    79→    79→        </div>
+    80→    80→      }
+    81→    81→    >
+    82→    82→      <SearchContent />
+    83→    83→    </Suspense>
+    84→    84→  );
+    85→    85→}
+    86→    86→
+    87→    87→function SearchContent() {
+    88→    88→  const searchInputRef = useRef<HTMLInputElement>(null);
+    89→    89→
+    90→    90→  // Typewriter placeholder text
+    91→    91→  const placeholders = useMemo(() => ['搜索文章...', '输入关键词...', '查找技术文章...', '探索新内容...'], []);
+    92→    92→  const [placeholderIdx, setPlaceholderIdx] = useState(0);
+    93→    93→  const [placeholderText, setPlaceholderText] = useState('');
+    94→    94→  const [isTyping, setIsTyping] = useState(true);
+    95→    95→
+    96→    96→  useEffect(() => {
+    97→    97→    const currentFull = placeholders[placeholderIdx];
+    98→    98→    let charIdx = placeholderText.length;
+    99→    99→    const speed = isTyping ? 80 : 40;
+   100→   100→
+   101→   101→    const timer = setTimeout(() => {
+   102→   102→      if (isTyping) {
+   103→   103→        if (charIdx < currentFull.length) {
+   104→   104→          setPlaceholderText(currentFull.slice(0, charIdx + 1));
+   105→   105→        } else {
+   106→   106→          setTimeout(() => setIsTyping(false), 1500);
+   107→   107→        }
+   108→   108→      } else {
+   109→   109→        if (charIdx > 0) {
+   110→   110→          setPlaceholderText(currentFull.slice(0, charIdx - 1));
+   111→   111→        } else {
+   112→   112→          setIsTyping(true);
+   113→   113→          setPlaceholderIdx((prev) => (prev + 1) % placeholders.length);
+   114→   114→        }
+   115→   115→      }
+   116→   116→    }, speed);
+   117→   117→
+   118→   118→    return () => clearTimeout(timer);
+   119→   119→  }, [placeholderText, isTyping, placeholderIdx, placeholders]);
+   120→   120→
+   121→   121→  const searchParams = useSearchParams();
+   122→   122→  const router = useRouter();
+   123→   123→  const initialQuery = searchParams.get('q') || '';
+   124→   124→
+   125→   125→  const [query, setQuery] = useState(initialQuery);
+   126→   126→  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
+   127→   127→  const [results, setResults] = useState<SearchResult[]>([]);
+   128→   128→  const [loading, setLoading] = useState(false);
+   129→   129→  const [searchTime, setSearchTime] = useState(0);
+   130→   130→  const [total, setTotal] = useState(0);
+   131→   131→
+   132→   132→  // Animated number counter for result count
+   133→   133→  const [displayedTotal, setDisplayedTotal] = useState(0);
+   134→   134→  useEffect(() => {
+   135→   135→    if (total === displayedTotal) return;
+   136→   136→    const step = total > displayedTotal ? 1 : -1;
+   137→   137→    const diff = Math.abs(total - displayedTotal);
+   138→   138→    const increment = Math.max(1, Math.floor(diff / 10));
+   139→   139→    const timer = setInterval(() => {
+   140→   140→      setDisplayedTotal(prev => {
+   141→   141→        const next = prev + step * increment;
+   142→   142→        if ((step > 0 && next >= total) || (step < 0 && next <= total)) {
+   143→   143→          clearInterval(timer);
+   144→   144→          return total;
+   145→   145→        }
+   146→   146→        return next;
+   147→   147→      });
+   148→   148→    }, 30);
+   149→   149→    return () => clearInterval(timer);
+   150→   150→  }, [total]);
+   151→   151→  const [page, setPage] = useState(1);
+   152→   152→  const [totalPages, setTotalPages] = useState(0);
+   153→   153→  const [searchFocused, setSearchFocused] = useState(false);
+   154→   154→  const pageSize = 10;
+   155→   155→
+   156→   156→  // Filters
+   157→   157→  const [categories, setCategories] = useState<CategoryItem[]>([]);
+   158→   158→  const [tags, setTags] = useState<TagItem[]>([]);
+   159→   159→  const [selectedCategory, setSelectedCategory] = useState<string>('');
+   160→   160→  const [selectedTag, setSelectedTag] = useState<string>('');
+   161→   161→  const [showFilters, setShowFilters] = useState(false);
+   162→   162→
+   163→   163→  // Debounce search query
+   164→   164→  useEffect(() => {
+   165→   165→    const timer = setTimeout(() => {
+   166→   166→      setDebouncedQuery(query);
+   167→   167→      setPage(1);
+   168→   168→    }, 400);
+   169→   169→    return () => clearTimeout(timer);
+   170→   170→  }, [query]);
+   171→   171→
+   172→   172→  // Load categories and tags
+   173→   173→  useEffect(() => {
+   174→   174→    async function loadFilters() {
+   175→   175→      try {
+   176→   176→        const [catRes, tagRes] = await Promise.all([
+   177→   177→          fetch('/api/categories'),
+   178→   178→          fetch('/api/tags'),
+   179→   179→        ]);
+   180→   180→        if (catRes.ok) {
+   181→   181→          const data = await catRes.json();
+   182→   182→          setCategories(Array.isArray(data) ? data : data.data || []);
+   183→   183→        }
+   184→   184→        if (tagRes.ok) {
+   185→   185→          const data = await tagRes.json();
+   186→   186→          setTags(Array.isArray(data) ? data : data.data || []);
+   187→   187→        }
+   188→   188→      } catch {
+   189→   189→        // Keep defaults
+   190→   190→      }
+   191→   191→    }
+   192→   192→    loadFilters();
+   193→   193→  }, []);
+   194→   194→
+   195→   195→  // Fetch search results
+   196→   196→  const fetchResults = useCallback(async () => {
+   197→   197→    if (!debouncedQuery.trim()) {
+   198→   198→      setResults([]);
+   199→   199→      setTotal(0);
+   200→   200→      setTotalPages(0);
+   201→   201→      setSearchTime(0);
+   202→   202→      return;
+   203→   203→    }
+   204→   204→
+   205→   205→    setLoading(true);
+   206→   206→    try {
+   207→   207→      const params = new URLSearchParams();
+   208→   208→      params.set('q', debouncedQuery);
+   209→   209→      params.set('page', page.toString());
+   210→   210→      params.set('pageSize', pageSize.toString());
+   211→   211→      if (selectedCategory) params.set('categoryId', selectedCategory);
+   212→   212→      if (selectedTag) params.set('tagId', selectedTag);
+   213→   213→
+   214→   214→      const res = await fetch(`/api/search?${params}`);
+   215→   215→      if (res.ok) {
+   216→   216→        const data: SearchResponse = await res.json();
+   217→   217→        setResults(data.results);
+   218→   218→        setTotal(data.pagination.total);
+   219→   219→        setTotalPages(data.pagination.totalPages);
+   220→   220→        setSearchTime(data.searchTime);
+   221→   221→      }
+   222→   222→    } catch {
+   223→   223→      // Silently fail
+   224→   224→    } finally {
+   225→   225→      setLoading(false);
+   226→   226→    }
+   227→   227→  }, [debouncedQuery, page, selectedCategory, selectedTag]);
+   228→   228→
+   229→   229→  useEffect(() => {
+   230→   230→    fetchResults();
+   231→   231→  }, [fetchResults]);
+   232→   232→
+   233→   233→  // Update URL when query changes
+   234→   234→  useEffect(() => {
+   235→   235→    if (debouncedQuery) {
+   236→   236→      router.replace(`/search?q=${encodeURIComponent(debouncedQuery)}`, { scroll: false });
+   237→   237→    }
+   238→   238→  }, [debouncedQuery, router]);
+   239→   239→
+   240→   240→  const clearFilters = () => {
+   241→   241→    setSelectedCategory('');
+   242→   242→    setSelectedTag('');
+   243→   243→  };
+   244→   244→
+   245→   245→  const hasActiveFilters = selectedCategory || selectedTag;
+   246→   246→
+   247→   247→  return (
+   248→   248→    <div className="min-h-screen flex flex-col bg-background">
+   249→   249→      <SiteHeader />
+   250→   250→      <main className="flex-1">
+   251→   251→        {/* Search Hero */}
+   252→   252→        <section className="relative overflow-hidden border-b border-border/40">
+   253→   253→          <div className="absolute inset-0 bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/20" />
+   254→   254→          <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-16">
+   255→   255→            <motion.div
+   256→   256→              initial={{ opacity: 0, y: 20 }}
+   257→   257→              animate={{ opacity: 1, y: 0 }}
+   258→   258→              className="text-center"
+   259→   259→            >
+   260→   260→              <div className="inline-flex items-center justify-center w-14 h-14 md:w-16 md:h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 mb-5 shadow-lg shadow-emerald-500/20">
+   261→   261→                <Search className="h-7 w-7 md:h-8 md:w-8 text-white" />
+   262→   262→              </div>
+   263→   263→              <h1 className="text-2xl md:text-4xl font-bold mb-3">搜索文章</h1>
+   264→   264→              <p className="text-muted-foreground text-sm md:text-base max-w-lg mx-auto mb-6">
+   265→   265→                在文章标题、内容和摘要中查找您感兴趣的内容
+   266→   266→              </p>
+   267→   267→
+   268→   268→              {/* Search Input with glow effect */}
+   269→   269→              <div className={`relative max-w-2xl mx-auto transition-all duration-300 ${searchFocused ? 'scale-[1.02]' : ''}`}>
+   270→   270→                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+   271→   271→                <Input
+   272→   272→                  ref={searchInputRef}
+   273→   273→                  value={query}
+   274→   274→                  onChange={(e) => setQuery(e.target.value)}
+   275→   275→                  onFocus={() => setSearchFocused(true)}
+   276→   276→                  onBlur={() => setSearchFocused(false)}
+   277→   277→                  placeholder={placeholderText}
+   278→   278→                  className={`pl-12 pr-12 h-12 md:h-14 text-base md:text-lg bg-background/80 backdrop-blur border-border/60 rounded-xl shadow-sm transition-all duration-300 ${searchFocused ? 'ring-2 ring-emerald-500/30 border-emerald-500/40 shadow-lg shadow-emerald-500/10' : 'focus-visible:ring-emerald-500/30'}`}
+   279→   279→                  autoFocus
+   280→   280→                />
+   281→   281→                {query && (
+   282→   282→                  <button
+   283→   283→                    onClick={() => setQuery('')}
+   284→   284→                    className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+   285→   285→                  >
+   286→   286→                    <X className="h-5 w-5" />
+   287→   287→                  </button>
+   288→   288→                )}
+   289→   289→                {/* Typewriter cursor */}
+   290→   290→                {!query && searchFocused && (
+   291→   291→                  <span className="absolute right-4 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-emerald-500" style={{ animation: 'blink-cursor 1s step-end infinite' }} />
+   292→   292→                )}
+   293→   293→              </div>
+   294→   294→
+   295→   295→              {/* Filter toggle */}
+   296→   296→              <div className="mt-4 flex items-center justify-center gap-2">
+   297→   297→                <Button
+   298→   298→                  variant="outline"
+   299→   299→                  size="sm"
+   300→   300→                  onClick={() => setShowFilters(!showFilters)}
+   301→   301→                  className="gap-1.5 text-sm"
+   302→   302→                >
+   303→   303→                  <Filter className="h-3.5 w-3.5" />
+   304→   304→                  {showFilters ? '收起筛选' : '展开筛选'}
+   305→   305→                  {hasActiveFilters && (
+   306→   306→                    <Badge className="ml-1 bg-emerald-500 text-white text-[10px] px-1.5 py-0">
+   307→   307→                      {(selectedCategory ? 1 : 0) + (selectedTag ? 1 : 0)}
+   308→   308→                    </Badge>
+   309→   309→                  )}
+   310→   310→                </Button>
+   311→   311→                {hasActiveFilters && (
+   312→   312→                  <Button variant="ghost" size="sm" onClick={clearFilters} className="text-sm text-muted-foreground">
+   313→   313→                    清除筛选
+   314→   314→                  </Button>
+   315→   315→                )}
+   316→   316→              </div>
+   317→   317→
+   318→   318→              {/* Filter panel */}
+   319→   319→              <AnimatePresence>
+   320→   320→                {showFilters && (
+   321→   321→                  <motion.div
+   322→   322→                    initial={{ opacity: 0, height: 0 }}
+   323→   323→                    animate={{ opacity: 1, height: 'auto' }}
+   324→   324→                    exit={{ opacity: 0, height: 0 }}
+   325→   325→                    className="overflow-hidden"
+   326→   326→                  >
+   327→   327→                    <div className="mt-4 max-w-2xl mx-auto space-y-3 text-left">
+   328→   328→                      {/* Categories */}
+   329→   329→                      {categories.length > 0 && (
+   330→   330→                        <div>
+   331→   331→                          <p className="text-xs font-medium text-muted-foreground mb-2">分类</p>
+   332→   332→                          <div className="flex flex-wrap gap-1.5">
+   333→   333→                            <Button
+   334→   334→                              variant={!selectedCategory ? 'default' : 'outline'}
+   335→   335→                              size="sm"
+   336→   336→                              onClick={() => setSelectedCategory('')}
+   337→   337→                              className={`text-xs h-7 ${!selectedCategory ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''}`}
+   338→   338→                            >
+   339→   339→                              全部
+   340→   340→                            </Button>
+   341→   341→                            {categories.map((cat) => (
+   342→   342→                              <Button
+   343→   343→                                key={cat.id}
+   344→   344→                                variant={selectedCategory === cat.id ? 'default' : 'outline'}
+   345→   345→                                size="sm"
+   346→   346→                                onClick={() => setSelectedCategory(selectedCategory === cat.id ? '' : cat.id)}
+   347→   347→                                className={`text-xs h-7 ${selectedCategory === cat.id ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''}`}
+   348→   348→                              >
+   349→   349→                                {cat.name}
+   350→   350→                              </Button>
+   351→   351→                            ))}
+   352→   352→                          </div>
+   353→   353→                        </div>
+   354→   354→                      )}
+   355→   355→
+   356→   356→                      {/* Tags */}
+   357→   357→                      {tags.length > 0 && (
+   358→   358→                        <div>
+   359→   359→                          <p className="text-xs font-medium text-muted-foreground mb-2">标签</p>
+   360→   360→                          <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+   361→   361→                            <Button
+   362→   362→                              variant={!selectedTag ? 'default' : 'outline'}
+   363→   363→                              size="sm"
+   364→   364→                              onClick={() => setSelectedTag('')}
+   365→   365→                              className={`text-xs h-7 ${!selectedTag ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''}`}
+   366→   366→                            >
+   367→   367→                              全部
+   368→   368→                            </Button>
+   369→   369→                            {tags.map((tag) => (
+   370→   370→                              <Button
+   371→   371→                                key={tag.id}
+   372→   372→                                variant={selectedTag === tag.id ? 'default' : 'outline'}
+   373→   373→                                size="sm"
+   374→   374→                                onClick={() => setSelectedTag(selectedTag === tag.id ? '' : tag.id)}
+   375→   375→                                className={`text-xs h-7 ${selectedTag === tag.id ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''}`}
+   376→   376→                                style={
+   377→   377→                                  selectedTag !== tag.id && tag.color
+   378→   378→                                    ? { borderColor: tag.color + '40', color: tag.color }
+   379→   379→                                    : undefined
+   380→   380→                                }
+   381→   381→                              >
+   382→   382→                                {tag.name}
+   383→   383→                              </Button>
+   384→   384→                            ))}
+   385→   385→                          </div>
+   386→   386→                        </div>
+   387→   387→                      )}
+   388→   388→                    </div>
+   389→   389→                  </motion.div>
+   390→   390→                )}
+   391→   391→              </AnimatePresence>
+   392→   392→            </motion.div>
+   393→   393→          </div>
+   394→   394→        </section>
+   395→   395→
+   396→   396→        {/* Results Section */}
+   397→   397→        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10">
+   398→   398→          <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-8">
+   399→   399→          <div>
+   400→   400→          {/* Results header */}
+   401→   401→          {debouncedQuery && (
+   402→   402→            <div className="flex items-center justify-between mb-6">
+   403→   403→              <div className="text-sm text-muted-foreground">
+   404→   404→                {loading ? (
+   405→   405→                  <span className="flex items-center gap-2">
+   406→   406→                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> 搜索中...
+   407→   407→                  </span>
+   408→   408→                ) : (
+   409→   409→                  <>
+   410→   410→                    找到 <span className="font-semibold text-foreground" style={{ animation: 'count-up 0.3s ease-out' }}>{displayedTotal}</span> 个结果
+   411→   411→                    {searchTime > 0 && (
+   412→   412→                      <span className="ml-2 text-xs">
+   413→   413→                        (用时 {searchTime} ms)
+   414→   414→                      </span>
+   415→   415→                    )}
+   416→   416→                  </>
+   417→   417→                )}
+   418→   418→              </div>
+   419→   419→            </div>
+   420→   420→          )}
+   421→   421→
+   422→   422→          {/* Empty state - no query */}
+   423→   423→          {!debouncedQuery && (
+   424→   424→            <motion.div
+   425→   425→              initial={{ opacity: 0, y: 20 }}
+   426→   426→              animate={{ opacity: 1, y: 0 }}
+   427→   427→              className="text-center py-20"
+   428→   428→            >
+   429→   429→              <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-muted/50 mb-6">
+   430→   430→                <Search className="h-10 w-10 text-muted-foreground/40" />
+   431→   431→              </div>
+   432→   432→              <h2 className="text-xl font-semibold mb-2">搜索文章</h2>
+   433→   433→              <p className="text-muted-foreground max-w-sm mx-auto">
+   434→   434→                输入关键词开始搜索，支持搜索文章标题、内容和摘要
+   435→   435→              </p>
+   436→   436→            </motion.div>
+   437→   437→          )}
+   438→   438→
+   439→   439→          {/* No results state */}
+   440→   440→          {debouncedQuery && !loading && results.length === 0 && (
+   441→   441→            <motion.div
+   442→   442→              initial={{ opacity: 0, y: 20 }}
+   443→   443→              animate={{ opacity: 1, y: 0 }}
+   444→   444→              className="text-center py-20"
+   445→   445→            >
+   446→   446→              <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-muted/50 mb-6 animate-float">
+   447→   447→                <FileQuestion className="h-10 w-10 text-muted-foreground/40" />
+   448→   448→              </div>
+   449→   449→              <h2 className="text-xl font-semibold mb-2">未找到结果</h2>
+   450→   450→              <p className="text-muted-foreground max-w-sm mx-auto mb-4">
+   451→   451→                没有找到与 &ldquo;{debouncedQuery}&rdquo; 相关的文章
+   452→   452→              </p>
+   453→   453→              <div className="flex items-center justify-center gap-2">
+   454→   454→                <Button variant="outline" size="sm" onClick={() => setQuery('')}>
+   455→   455→                  清除搜索
+   456→   456→                </Button>
+   457→   457→                {hasActiveFilters && (
+   458→   458→                  <Button variant="outline" size="sm" onClick={clearFilters}>
+   459→   459→                    清除筛选
+   460→   460→                  </Button>
+   461→   461→                )}
+   462→   462→              </div>
+   463→   463→            </motion.div>
+   464→   464→          )}
+   465→   465→
+   466→   466→          {/* Search Results */}
+   467→   467→          <AnimatePresence mode="wait">
+   468→   468→            {results.length > 0 && (
+   469→   469→              <motion.div
+   470→   470→                key={debouncedQuery + page + selectedCategory + selectedTag}
+   471→   471→                initial={{ opacity: 0 }}
+   472→   472→                animate={{ opacity: 1 }}
+   473→   473→                exit={{ opacity: 0 }}
+   474→   474→                className="space-y-4"
+   475→   475→              >
+   476→   476→                {results.map((article, idx) => (
+   477→   477→                  <motion.div
+   478→   478→                    key={article.id}
+   479→   479→                    initial={{ opacity: 0, y: 16 }}
+   480→   480→                    animate={{ opacity: 1, y: 0 }}
+   481→   481→                    transition={{ delay: idx * 0.04, duration: 0.3 }}
+   482→   482→                  >
+   483→   483→                    <Link href={`/blog/${article.slug}`}>
+   484→   484→                      <Card className="overflow-hidden hover:shadow-md transition-all group border-border/60">
+   485→   485→                        <CardContent className="p-4 md:p-5">
+   486→   486→                          <div className="flex gap-4">
+   487→   487→                            {/* Cover image */}
+   488→   488→                            {article.coverImage && (
+   489→   489→                              <div className="hidden sm:block shrink-0 w-28 md:w-36 aspect-video rounded-lg overflow-hidden">
+   490→   490→                                <img
+   491→   491→                                  src={article.coverImage}
+   492→   492→                                  alt={article.title}
+   493→   493→                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+   494→   494→                                  loading="lazy"
+   495→   495→                                />
+   496→   496→                              </div>
+   497→   497→                            )}
+   498→   498→                            {/* Content */}
+   499→   499→                            <div className="flex-1 min-w-0">
+   500→   500→                              {/* Tags and category */}
+   501→   501→                              <div className="flex items-center gap-2 mb-2 flex-wrap">
+   502→   502→                                {article.category && (
+   503→   503→                                  <Badge
+   504→   504→                                    variant="outline"
+   505→   505→                                    className="text-[10px] text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+   506→   506→                                  >
+   507→   507→                                    {article.category.name}
+   508→   508→                                  </Badge>
+   509→   509→                                )}
+   510→   510→                                {article.tags?.slice(0, 3).map((tag) => (
+   511→   511→                                  <Badge
+   512→   512→                                    key={tag.id}
+   513→   513→                                    variant="secondary"
+   514→   514→                                    className="text-[10px]"
+   515→   515→                                    style={
+   516→   516→                                      tag.color
+   517→   517→                                        ? { backgroundColor: tag.color + '15', color: tag.color }
+   518→   518→                                        : undefined
+   519→   519→                                    }
+   520→   520→                                  >
+   521→   521→                                    {tag.name}
+   522→   522→                                  </Badge>
+   523→   523→                                ))}
+   524→   524→                              </div>
+   525→   525→
+   526→   526→                              {/* Title with highlight */}
+   527→   527→                              <h3
+   528→   528→                                className="font-bold text-base md:text-lg mb-1.5 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors line-clamp-2"
+   529→   529→                                dangerouslySetInnerHTML={{ __html: article.titleHighlighted }}
+   530→   530→                              />
+   531→   531→
+   532→   532→                              {/* Excerpt with highlight */}
+   533→   533→                              {article.excerptHighlighted && (
+   534→   534→                                <div
+   535→   535→                                  className="text-sm text-muted-foreground line-clamp-2 mb-3 [&_mark]:bg-emerald-200/60 dark:[&_mark]:bg-emerald-800/40 [&_mark]:text-foreground [&_mark]:rounded-sm [&_mark]:px-0.5"
+   536→   536→                                  dangerouslySetInnerHTML={{ __html: article.excerptHighlighted }}
+   537→   537→                                />
+   538→   538→                              )}
+   539→   539→
+   540→   540→                              {/* Meta info */}
+   541→   541→                              <div className="flex items-center justify-between text-xs text-muted-foreground pt-2 border-t border-border/30">
+   542→   542→                                <div className="flex items-center gap-3">
+   543→   543→                                  <span className="flex items-center gap-1">
+   544→   544→                                    {article.author?.avatar ? (
+   545→   545→                                      <img
+   546→   546→                                        src={article.author.avatar}
+   547→   547→                                        alt=""
+   548→   548→                                        className="w-4 h-4 rounded-full"
+   549→   549→                                      />
+   550→   550→                                    ) : (
+   551→   551→                                      <User className="h-3 w-3" />
+   552→   552→                                    )}
+   553→   553→                                    {article.author?.name || article.author?.username || '匿名'}
+   554→   554→                                  </span>
+   555→   555→                                  <span className="flex items-center gap-1">
+   556→   556→                                    <Calendar className="h-3 w-3" />
+   557→   557→                                    {format(
+   558→   558→                                      new Date(article.publishedAt || article.createdAt),
+   559→   559→                                      'yyyy-MM-dd'
+   560→   560→                                    )}
+   561→   561→                                  </span>
+   562→   562→                                </div>
+   563→   563→                                <div className="flex items-center gap-3">
+   564→   564→                                  <span className="flex items-center gap-1">
+   565→   565→                                    <Eye className="h-3 w-3" />
+   566→   566→                                    {article.views}
+   567→   567→                                  </span>
+   568→   568→                                  <span className="flex items-center gap-1">
+   569→   569→                                    <Heart className="h-3 w-3" />
+   570→   570→                                    {article.likes}
+   571→   571→                                  </span>
+   572→   572→                                </div>
+   573→   573→                              </div>
+   574→   574→                            </div>
+   575→   575→                          </div>
+   576→   576→                        </CardContent>
+   577→   577→                      </Card>
+   578→   578→                    </Link>
+   579→   579→                  </motion.div>
+   580→   580→                ))}
+   581→   581→              </motion.div>
+   582→   582→            )}
+   583→   583→          </AnimatePresence>
+   584→   584→
+   585→   585→          {/* Loading more */}
+   586→   586→          {loading && results.length > 0 && (
+   587→   587→            <div className="flex justify-center py-6">
+   588→   588→              <Loader2 className="h-6 w-6 animate-spin text-emerald-500" />
+   589→   589→            </div>
+   590→   590→          )}
+   591→   591→
+   592→   592→          {/* Pagination */}
+   593→   593→          {totalPages > 1 && !loading && (
+   594→   594→            <div className="flex items-center justify-center gap-2 mt-8 md:mt-10">
+   595→   595→              <Button
+   596→   596→                variant="outline"
+   597→   597→                size="sm"
+   598→   598→                onClick={() => setPage((p) => Math.max(1, p - 1))}
+   599→   599→                disabled={page === 1}
+   600→   600→              >
+   601→   601→                <ChevronLeft className="h-4 w-4" /> 上一页
+   602→   602→              </Button>
+   603→   603→              <div className="flex items-center gap-1">
+   604→   604→                {Array.from({ length: Math.min(totalPages, 7) }, (_, i) => {
+   605→   605→                  let pageNum: number;
+   606→   606→                  if (totalPages <= 7) {
+   607→   607→                    pageNum = i + 1;
+   608→   608→                  } else if (page <= 4) {
+   609→   609→                    pageNum = i + 1;
+   610→   610→                  } else if (page >= totalPages - 3) {
+   611→   611→                    pageNum = totalPages - 6 + i;
+   612→   612→                  } else {
+   613→   613→                    pageNum = page - 3 + i;
+   614→   614→                  }
+   615→   615→                  return (
+   616→   616→                    <Button
+   617→   617→                      key={pageNum}
+   618→   618→                      variant={page === pageNum ? 'default' : 'outline'}
+   619→   619→                      size="sm"
+   620→   620→                      onClick={() => setPage(pageNum)}
+   621→   621→                      className={
+   622→   622→                        page === pageNum
+   623→   623→                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white w-8 h-8'
+   624→   624→                          : 'w-8 h-8'
+   625→   625→                      }
+   626→   626→                    >
+   627→   627→                      {pageNum}
+   628→   628→                    </Button>
+   629→   629→                  );
+   630→   630→                })}
+   631→   631→              </div>
+   632→   632→              <Button
+   633→   633→                variant="outline"
+   634→   634→                size="sm"
+   635→   635→                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+   636→   636→                disabled={page === totalPages}
+   637→   637→              >
+   638→   638→                下一页 <ChevronRight className="h-4 w-4" />
+   639→   639→              </Button>
+   640→   640→            </div>
+   641→   641→          )}
+   642→   642→          </div>
+   643→   643→          <SiteSidebar />
+   644→   644→          </div>
+   645→   645→        </div>
+   646→   646→      </main>
+   647→   647→      <SiteFooter />
+   648→   648→    </div>
+   649→   649→  );
+   650→   650→}
+   651→   651→

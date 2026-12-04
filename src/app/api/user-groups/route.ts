@@ -4,12 +4,18 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { ROLE_DEFAULTS, RESOURCES, ACTIONS, type PermissionMap } from '@/lib/permissions';
 
-// GET /api/user-groups - List all user groups
+// GET /api/user-groups - List all user groups (admin roles only)
 export async function GET() {
   try {
     const session = await getServerSession(authOptions);
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // Group definitions expose the permission model - restrict to admins
+    const role = (session.user as { role?: string } | undefined)?.role;
+    if (role !== 'superadmin' && role !== 'admin') {
+      return NextResponse.json({ error: '权限不足，仅管理员可查看用户组' }, { status: 403 });
     }
 
     const groups = await db.userGroup.findMany({
@@ -233,7 +239,7 @@ export async function PATCH() {
       },
     ];
 
-    const results = [];
+    const results: Array<{ name: string; id: string; [key: string]: unknown }> = [];
     for (const group of defaultGroups) {
       const result = await db.userGroup.upsert({
         where: { name: group.name },

@@ -16,6 +16,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { AdminLayoutInner } from '@/components/admin/admin-layout';
 import { GalleryLightbox } from '@/components/admin/gallery-lightbox';
+import { resolveMediaUrl } from '@/lib/media-url';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import {
@@ -908,7 +909,7 @@ function MediaPageInner() {
                           >
                             <div className="aspect-[4/3] overflow-hidden">
                               <img
-                                src={item.thumbUrl || item.url}
+                                src={resolveMediaUrl(item.thumbUrl || item.url)}
                                 alt={item.altText || item.name}
                                 className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
                               />
@@ -968,7 +969,7 @@ function MediaPageInner() {
                       onClick={() => openLightbox(item)}
                     >
                       <img
-                        src={item.thumbUrl || item.url}
+                        src={resolveMediaUrl(item.thumbUrl || item.url)}
                         alt={item.altText || item.name}
                         className="w-full object-cover group-hover:scale-105 transition-transform duration-300"
                         style={{ aspectRatio: item.width && item.height ? `${item.width}/${item.height}` : '4/3' }}
@@ -1016,7 +1017,7 @@ function MediaPageInner() {
                         <CardContent className="p-2" onClick={() => openDetailDialog(item)}>
                           <div className="aspect-square rounded-lg bg-zinc-800 flex items-center justify-center overflow-hidden mb-2">
                             {isImage(item.mimeType) ? (
-                              <img src={item.thumbUrl || item.url} alt={item.altText || item.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                              <img src={resolveMediaUrl(item.thumbUrl || item.url)} alt={item.altText || item.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                             ) : getFileIcon(item.mimeType)}
                           </div>
                           <p className="text-xs font-medium truncate">{item.originalName}</p>
@@ -1065,7 +1066,7 @@ function MediaPageInner() {
                           onClick={() => openDetailDialog(item)}
                         >
                           {isImage(item.mimeType) ? (
-                            <img src={item.thumbUrl || item.url} alt="" className="w-full h-full object-cover" />
+                            <img src={resolveMediaUrl(item.thumbUrl || item.url)} alt="" className="w-full h-full object-cover" />
                           ) : getFileIcon(item.mimeType)}
                         </div>
                         <div className="flex-1 min-w-0 cursor-pointer" onClick={() => openDetailDialog(item)}>
@@ -1187,7 +1188,7 @@ function MediaPageInner() {
                 {/* Image Preview */}
                 {isImage(selectedMedia.mimeType) && (
                   <div className="rounded-lg overflow-hidden bg-zinc-800 max-h-64">
-                    <img src={selectedMedia.url} alt={selectedMedia.altText || ''} className="w-full h-full object-contain" />
+                    <img src={resolveMediaUrl(selectedMedia.url)} alt={selectedMedia.altText || ''} className="w-full h-full object-contain" />
                   </div>
                 )}
 

@@ -23,7 +23,7 @@ export async function PUT(
     const body = await request.json();
 
     // Validate role if provided
-    const validRoles = ['superadmin', 'admin', 'editor', 'author', 'contributor'];
+    const validRoles = ['superadmin', 'admin', 'editor', 'author', 'contributor', 'reader'];
     if (body.role !== undefined && !validRoles.includes(body.role)) {
       return NextResponse.json({ error: '无效的角色' }, { status: 400 });
     }
@@ -91,7 +91,7 @@ export async function PATCH(
     const body = await request.json();
 
     // Validate role if provided
-    const validRoles = ['superadmin', 'admin', 'editor', 'author', 'contributor'];
+    const validRoles = ['superadmin', 'admin', 'editor', 'author', 'contributor', 'reader'];
     if (body.role !== undefined && !validRoles.includes(body.role)) {
       return NextResponse.json({ error: '无效的角色' }, { status: 400 });
     }

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { sendNotification } from '@/lib/notify';
+import { submitToSearchEngines } from '@/lib/indexnow';
 
 export async function GET(request: Request) {
   try {
@@ -16,6 +17,9 @@ export async function GET(request: Request) {
     const sort = searchParams.get('sort') || 'createdAt';
     const order = searchParams.get('order') || 'desc';
     const featured = searchParams.get('featured');
+    const dateFrom = searchParams.get('dateFrom');
+    const dateTo = searchParams.get('dateTo');
+    const authorId = searchParams.get('authorId');
 
     const skip = (page - 1) * pageSize;
 
@@ -24,7 +28,16 @@ export async function GET(request: Request) {
       deletedAt: null,
     };
 
-    if (status === 'published') {
+    // Draft gating: unauthenticated (and low-privilege) callers may only ever
+    // receive published articles, regardless of the requested status.
+    // Editors and above keep full status filtering.
+    const session = await getServerSession(authOptions);
+    const role = (session?.user as { role?: string } | undefined)?.role;
+    const canViewDrafts = role === 'superadmin' || role === 'admin' || role === 'editor';
+
+    if (!canViewDrafts) {
+      where.published = true;
+    } else if (status === 'published') {
       where.published = true;
     } else if (status === 'draft') {
       where.published = false;
@@ -40,6 +53,33 @@ export async function GET(request: Request) {
 
     if (featured === 'true') {
       where.featured = true;
+    }
+
+    if (authorId) {
+      where.authorId = authorId;
+    }
+
+    // Date range filter (ISO strings). Articles publish on publishedAt when
+    // set, otherwise fall back to createdAt.
+    const andConditions: Record<string, unknown>[] = [];
+    if (dateFrom && !Number.isNaN(Date.parse(dateFrom))) {
+      andConditions.push({
+        OR: [
+          { publishedAt: { gte: new Date(dateFrom) } },
+          { publishedAt: null, createdAt: { gte: new Date(dateFrom) } },
+        ],
+      });
+    }
+    if (dateTo && !Number.isNaN(Date.parse(dateTo))) {
+      andConditions.push({
+        OR: [
+          { publishedAt: { lte: new Date(dateTo) } },
+          { publishedAt: null, createdAt: { lte: new Date(dateTo) } },
+        ],
+      });
+    }
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     if (search) {
@@ -205,6 +245,10 @@ export async function POST(request: Request) {
         message: `${article.author?.name || '未知作者'} 发布了: ${article.title}`,
         link: `/admin/articles`,
       }).catch(() => { /* ignore notification errors */ });
+
+      // IndexNow / Bing submission for create-as-published (fire-and-forget,
+      // gated on the same config flags as the draft→published transition)
+      submitToSearchEngines(`/blog/${article.slug}`, '(新文章)').catch(() => { /* ignore */ });
     }
 
     return NextResponse.json(article, { status: 201 });

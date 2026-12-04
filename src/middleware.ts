@@ -5,6 +5,15 @@ import { getToken } from 'next-auth/jwt';
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // ========== [Task 1-f] IndexNow key at site root ==========
+  // IndexNow requires the key file to be servable at https://site.com/<key>.txt.
+  // Rewrite root-level hex-only .txt requests to the existing key route.
+  // Must run BEFORE any other logic (the static-asset check below would
+  // otherwise short-circuit paths containing a ".").
+  if (/^\/[a-f0-9]{8,64}\.txt$/i.test(pathname)) {
+    return NextResponse.rewrite(new URL('/api/indexnow/key.txt', request.url));
+  }
+
   // ========== Fully public paths (no auth required) ==========
   if (
     pathname.startsWith('/api/auth') ||
@@ -202,5 +211,7 @@ export const config = {
   matcher: [
     '/admin/:path((?!login$).*)',
     '/api/:path*',
+    // [Task 1-f] Root-level IndexNow key file (/<hex-key>.txt)
+    '/:key([a-fA-F0-9]+).txt',
   ],
 };

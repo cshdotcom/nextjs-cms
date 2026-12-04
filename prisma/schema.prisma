@@ -33,6 +33,7 @@ model Admin {
   media         Media[]
   conversations AIConversation[]
   bookmarks     Bookmark[]
+  likes         Like[]
   apiKeys       ApiKey[]
   notifications Notification[]
   isDemo        Boolean   @default(false)
@@ -106,6 +107,8 @@ model Article {
   versions      ArticleVersion[]
   // Bookmarks
   bookmarks     Bookmark[]
+  // Likes (per-user like records; `likes` scalar above is the counter)
+  likedBy       Like[]
   // Timestamps
   publishedAt   DateTime?
   createdAt     DateTime  @default(now())
@@ -153,6 +156,7 @@ model Page {
   parent          Page?     @relation("PageHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
   children        Page[]    @relation("PageHierarchy")
   bookmarks       Bookmark[]
+  likedBy         Like[]
 }
 
 model Block {
@@ -302,6 +306,7 @@ model Moment {
   status     String   @default("published") // published, draft
   visibility String   @default("public") // public, workspace, private
   authorId   String
+  likedBy    Like[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
@@ -461,6 +466,26 @@ model Bookmark {
 
   @@unique([userId, articleId])
   @@unique([userId, pageId])
+}
+
+// ========== Likes (per-user like records) ==========
+
+model Like {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  admin     Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  adminId   String
+  article   Article? @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  articleId String?
+  page      Page?    @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  pageId    String?
+  moment    Moment?  @relation(fields: [momentId], references: [id], onDelete: Cascade)
+  momentId  String?
+
+  @@unique([adminId, articleId])
+  @@unique([adminId, pageId])
+  @@unique([adminId, momentId])
+  @@index([articleId])
 }
 
 // ========== Visit Record (Access Tracking) ==========

@@ -24,7 +24,10 @@ async function submitToIndexNow(
   urls: string[]
 ): Promise<{ endpoint: string; success: boolean; status?: number; error?: string }[]> {
   const host = siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
-  const keyLocation = `${siteUrl.replace(/\/$/, '')}/api/indexnow/key.txt`;
+  // IndexNow protocol: the key file must be hosted at the site root,
+  // i.e. {siteUrl}/{key}.txt (served via a middleware rewrite to
+  // /api/indexnow/key.txt).
+  const keyLocation = `${siteUrl.replace(/\/$/, '')}/${key}.txt`;
 
   const payload: IndexNowPayload = {
     host,

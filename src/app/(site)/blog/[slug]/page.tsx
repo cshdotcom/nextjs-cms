@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { SiteHeader } from '@/components/preview/site-header';
 import { SiteFooter } from '@/components/preview/site-footer';
@@ -121,6 +121,7 @@ function getRelativeTime(dateStr: string): string {
 export default function ArticleDetailPage() {
   const params = useParams();
   const slug = params.slug as string;
+  const router = useRouter();
   const { data: session } = useSession();
   const [article, setArticle] = useState<ArticleData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -164,14 +165,24 @@ export default function ArticleDetailPage() {
       .catch(() => {});
   }, []);
 
-  // Check like state from localStorage
+  // Sync like state: count from article payload, liked from the likes API (auth users only)
   useEffect(() => {
-    if (article?.id) {
-      const likedArticles = JSON.parse(localStorage.getItem('likedArticles') || '{}');
-      setLiked(!!likedArticles[article.id]);
-      setLikeCount(article.likes || 0);
+    if (!article?.id) return;
+    setLikeCount(article.likes || 0);
+    if (session?.user) {
+      fetch(`/api/likes?contentType=article&contentId=${article.id}`)
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+          if (data) {
+            setLiked(!!data.liked);
+            if (typeof data.likes === 'number') setLikeCount(data.likes);
+          }
+        })
+        .catch(() => {});
+    } else {
+      setLiked(false);
     }
-  }, [article?.id]);
+  }, [article?.id, session?.user]);
 
   // Back to top visibility
   useEffect(() => {
@@ -361,32 +372,52 @@ export default function ArticleDetailPage() {
 
   const handleLike = async () => {
     if (!article?.id) return;
-    const likedArticles = JSON.parse(localStorage.getItem('likedArticles') || '{}');
-    if (liked) {
-      delete likedArticles[article.id];
-      setLikeCount(prev => Math.max(0, prev - 1));
-      try {
-        await fetch(`/api/articles/${article.id}/like`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'unlike' }),
-        });
-      } catch { /* silently fail */ }
-    } else {
-      likedArticles[article.id] = true;
-      setLikeCount(prev => prev + 1);
+    // Likes are stored per-user in DB; guests must sign in
+    if (!session?.user) {
+      toast('登录后点赞', {
+        description: '请先登录再为这篇文章点赞',
+        action: {
+          label: '去登录',
+          onClick: () => router.push(`/login?callbackUrl=${encodeURIComponent(window.location.pathname)}`),
+        },
+      });
+      return;
+    }
+
+    const wasLiked = liked;
+    // Optimistic update
+    setLiked(!wasLiked);
+    setLikeCount(prev => (wasLiked ? Math.max(0, prev - 1) : prev + 1));
+    if (!wasLiked) {
       setLikeAnimating(true);
       setTimeout(() => setLikeAnimating(false), 400);
-      try {
-        await fetch(`/api/articles/${article.id}/like`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'like' }),
-        });
-      } catch { /* silently fail */ }
     }
-    setLiked(!liked);
-    localStorage.setItem('likedArticles', JSON.stringify(likedArticles));
+
+    try {
+      const res = await fetch('/api/likes/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contentType: 'article', contentId: article.id }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setLiked(!!data.liked);
+        if (typeof data.likes === 'number') setLikeCount(data.likes);
+      } else {
+        // Revert optimistic update on failure
+        setLiked(wasLiked);
+        setLikeCount(prev => (wasLiked ? prev + 1 : Math.max(0, prev - 1)));
+        if (res.status === 401) {
+          toast.error('登录已过期，请重新登录');
+        } else {
+          toast.error('点赞失败，请稍后重试');
+        }
+      }
+    } catch {
+      setLiked(wasLiked);
+      setLikeCount(prev => (wasLiked ? prev + 1 : Math.max(0, prev - 1)));
+      toast.error('网络错误，点赞失败');
+    }
   };
 
   const readingTime = (content?: string) => {

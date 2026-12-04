@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db';
-import crypto from 'crypto';
+import { generateSecret, generateURI } from 'otplib';
 
 export async function POST() {
   try {
@@ -16,17 +16,24 @@ export async function POST() {
       return NextResponse.json({ error: '无法识别用户' }, { status: 400 });
     }
 
-    // Generate random base32 secret
-    const secret = crypto.randomBytes(20).toString('base64url').toUpperCase().slice(0, 32);
+    // Generate a RFC 4648 base32 secret (20 random bytes -> 32 chars),
+    // the standard encoding expected by Google Authenticator etc.
+    const secret = generateSecret();
 
     // Get site name for the issuer
     const siteNameConfig = await db.siteConfig.findUnique({ where: { key: 'site_name' } });
     const siteName = siteNameConfig?.value || 'ZCMS';
 
-    // Build otpauth URI
-    const label = encodeURIComponent(`${siteName}:${session.user.email || adminId}`);
-    const issuer = encodeURIComponent(siteName);
-    const otpauthUri = `otpauth://totp/${label}?secret=${secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
+    // Build standard otpauth:// URI (SHA1 / 6 digits / 30s period)
+    const otpauthUri = generateURI({
+      strategy: 'totp',
+      issuer: siteName,
+      label: session.user.email || adminId,
+      secret,
+      algorithm: 'sha1',
+      digits: 6,
+      period: 30,
+    });
 
     // Store secret in SiteConfig (pending verification)
     await db.siteConfig.upsert({

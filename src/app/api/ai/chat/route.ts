@@ -69,7 +69,10 @@ export async function POST(request: Request) {
       })),
     ];
 
-    // Use ZAI SDK
+    // Use ZAI SDK.
+    // NOTE: ZAI.create() accepts no arguments - apiKey/baseUrl are read from the
+    // SDK environment config (.z-ai-config in cwd/home//etc), NOT from the admin
+    // AI settings. Only the configured model name is passed through per-call.
     const ZAI = (await import('z-ai-web-dev-sdk')).default;
     const zai = await ZAI.create();
 

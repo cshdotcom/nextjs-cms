@@ -9,7 +9,7 @@ import {
   Plus, Sparkles, Grid3X3, BarChart3, MousePointerClick, Image, Quote, HelpCircle,
   FileText, Code2, MoveVertical, Minus, CreditCard, Clock, Users, Mail, MapPin,
   Hash, Play, MailOpen, Columns, ChevronDownSquare, Loader, AlertTriangle, Music,
-  List, CodeXml, Globe, Star, ListOrdered,
+  List, CodeXml, Globe, Star, ListOrdered, Table, Video, Heading, Sigma,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -17,7 +17,7 @@ const iconComponents: Record<string, React.ElementType> = {
   Sparkles, Grid3X3, BarChart3, MousePointerClick, Image, Quote, HelpCircle,
   FileText, Code2, MoveVertical, Minus, CreditCard, Clock, Users, Mail, MapPin,
   Hash, Play, MailOpen, Columns, ChevronDownSquare, Loader, AlertTriangle, Music,
-  List, CodeXml, Globe, Star, ListOrdered,
+  List, CodeXml, Globe, Star, ListOrdered, Table, Video, Heading, Sigma,
 };
 
 const blockTypes: BlockType[] = [
@@ -26,16 +26,18 @@ const blockTypes: BlockType[] = [
   'contact_form', 'map_embed', 'tabs', 'accordion', 'progress', 'alert',
   'audio', 'toc', 'code_preview', 'embed', 'rating', 'steps',
   'markdown', 'html', 'spacer', 'divider',
+  'table', 'video', 'quote', 'columns', 'button', 'heading', 'list',
+  'code', 'math', 'card', 'charts',
 ];
 
 const blockCategories: Record<string, BlockType[]> = {
   '🎯 营销': ['hero', 'cta', 'cta_video', 'newsletter'],
-  '📊 数据展示': ['stats', 'counter', 'pricing', 'gallery', 'progress', 'rating'],
+  '📊 数据展示': ['stats', 'counter', 'pricing', 'gallery', 'progress', 'rating', 'charts', 'table'],
   '👥 社交': ['testimonials', 'team', 'timeline', 'steps'],
-  '📬 互动': ['contact_form', 'map_embed', 'faq', 'tabs', 'accordion', 'alert'],
-  '🎨 媒体': ['audio', 'embed', 'code_preview', 'toc'],
-  '📝 内容': ['markdown', 'html'],
-  '🔧 布局': ['spacer', 'divider', 'features'],
+  '📬 互动': ['contact_form', 'map_embed', 'faq', 'tabs', 'accordion', 'alert', 'button'],
+  '🎨 媒体': ['audio', 'embed', 'code_preview', 'toc', 'video', 'card'],
+  '📝 内容': ['markdown', 'html', 'heading', 'list', 'quote', 'code', 'math'],
+  '🔧 布局': ['spacer', 'divider', 'features', 'columns'],
 };
 
 export function BlockPalette() {

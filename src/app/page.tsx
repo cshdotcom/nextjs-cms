@@ -1,16 +1,22 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useSession } from 'next-auth/react';
 import { useAppStore } from '@/lib/store';
 import { SiteHeader } from '@/components/preview/site-header';
 import { SiteFooter } from '@/components/preview/site-footer';
+import { AnnouncementBanner } from '@/components/admin/announcement-banner';
 import { EditorPanel } from '@/components/editor/editor-panel';
 import { renderBlock } from '@/components/blocks';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Edit3, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
+const EDIT_ROLES = ['superadmin', 'admin', 'editor', 'author', 'contributor'];
+
 export default function Home() {
+  const { data: session } = useSession();
+  const canEdit = EDIT_ROLES.includes((session?.user as { role?: string } | undefined)?.role ?? '');
   const mode = useAppStore((s) => s.mode);
   const currentPage = useAppStore((s) => s.currentPage);
   const setCurrentPage = useAppStore((s) => s.setCurrentPage);
@@ -81,6 +87,7 @@ export default function Home() {
   // Preview mode
   return (
     <div className="min-h-screen flex flex-col">
+      <AnnouncementBanner />
       <SiteHeader onEditClick={toggleMode} />
       <main className="flex-1">
         <AnimatePresence>
@@ -104,17 +111,19 @@ export default function Home() {
             <p className="text-muted-foreground mb-6 max-w-md">
               点击编辑按钮，使用可视化编辑器创建你的企业网站内容
             </p>
-            <Button onClick={toggleMode} className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white">
-              <Edit3 className="h-4 w-4" />
-              开始编辑
-            </Button>
+            {canEdit && (
+              <Button onClick={toggleMode} className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white">
+                <Edit3 className="h-4 w-4" />
+                开始编辑
+              </Button>
+            )}
           </div>
         )}
       </main>
       <SiteFooter />
 
-      {/* Floating edit button */}
-      {currentPage && currentPage.blocks.length > 0 && (
+      {/* Floating edit button - only for privileged roles */}
+      {canEdit && currentPage && currentPage.blocks.length > 0 && (
         <motion.div
           initial={{ scale: 0, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}

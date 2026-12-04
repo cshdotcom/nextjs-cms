@@ -24,7 +24,7 @@ import {
   Users, Plus, Search, Filter, Edit2, Trash2, Lock, Loader2,
   Shield, UserCheck, Mail, Phone, Globe, FileText, Eye, EyeOff,
   AlertTriangle, Github, Twitter, MessageCircle, ChevronDown, ChevronRight,
-  UserCog, FolderOpen, Check, X as XIcon, Palette, Calendar, Activity,
+  UserCog, FolderOpen, Check, X as XIcon, Palette, Calendar, Activity, BookOpen,
 } from 'lucide-react';
 
 // ========== Types ==========
@@ -70,6 +70,7 @@ const roleConfig: Record<string, { label: string; color: string; icon: React.Com
   editor: { label: '编辑', color: 'bg-sky-500/10 text-sky-400 border-sky-500/20', icon: FileText },
   author: { label: '作者', color: 'bg-purple-500/10 text-purple-400 border-purple-500/20', icon: Globe },
   contributor: { label: '贡献者', color: 'bg-orange-500/10 text-orange-400 border-orange-500/20', icon: UserCog },
+  reader: { label: '读者', color: 'bg-teal-500/10 text-teal-400 border-teal-500/20', icon: BookOpen },
 };
 
 const RESOURCES = [
@@ -666,19 +667,21 @@ export default function AdminUsersPage() {
                     <SelectItem value="editor" className="text-white">编辑</SelectItem>
                     <SelectItem value="author" className="text-white">作者</SelectItem>
                     <SelectItem value="contributor" className="text-white">贡献者</SelectItem>
+                    <SelectItem value="reader" className="text-white">读者</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </motion.div>
 
             {/* Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
               {[
                 { label: '全部用户', value: users.length, color: 'text-zinc-300', icon: Users },
                 { label: '超级管理员', value: users.filter(u => u.role === 'superadmin').length, color: 'text-amber-400', icon: Shield },
                 { label: '管理员', value: users.filter(u => u.role === 'admin').length, color: 'text-emerald-400', icon: UserCheck },
                 { label: '编辑/作者', value: users.filter(u => ['editor', 'author'].includes(u.role)).length, color: 'text-sky-400', icon: FileText },
                 { label: '贡献者', value: users.filter(u => u.role === 'contributor').length, color: 'text-orange-400', icon: UserCog },
+                { label: '读者', value: users.filter(u => u.role === 'reader').length, color: 'text-teal-400', icon: BookOpen },
               ].map((stat) => (
                 <Card key={stat.label} className="bg-zinc-900 border-zinc-800">
                   <CardContent className="p-3 md:p-4 flex items-center gap-3">
@@ -742,6 +745,7 @@ export default function AdminUsersPage() {
                     </SelectTrigger>
                     <SelectContent className="bg-zinc-900 border-zinc-800">
                       <SelectItem value="contributor" className="text-white">贡献者</SelectItem>
+                      <SelectItem value="reader" className="text-white">读者</SelectItem>
                       <SelectItem value="author" className="text-white">作者</SelectItem>
                       <SelectItem value="editor" className="text-white">编辑</SelectItem>
                       <SelectItem value="admin" className="text-white">管理员</SelectItem>
@@ -1133,6 +1137,7 @@ export default function AdminUsersPage() {
                   </SelectTrigger>
                   <SelectContent className="bg-zinc-900 border-zinc-800">
                     <SelectItem value="contributor" className="text-white">贡献者</SelectItem>
+                    <SelectItem value="reader" className="text-white">读者</SelectItem>
                     <SelectItem value="author" className="text-white">作者</SelectItem>
                     <SelectItem value="editor" className="text-white">编辑</SelectItem>
                     <SelectItem value="admin" className="text-white">管理员</SelectItem>
@@ -1211,6 +1216,7 @@ export default function AdminUsersPage() {
                   </SelectTrigger>
                   <SelectContent className="bg-zinc-900 border-zinc-800">
                     <SelectItem value="contributor" className="text-white">贡献者</SelectItem>
+                    <SelectItem value="reader" className="text-white">读者</SelectItem>
                     <SelectItem value="author" className="text-white">作者</SelectItem>
                     <SelectItem value="editor" className="text-white">编辑</SelectItem>
                     <SelectItem value="admin" className="text-white">管理员</SelectItem>

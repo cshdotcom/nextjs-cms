@@ -100,7 +100,12 @@ export async function generateMetadata(): Promise<Metadata> {
       title: `${siteName} - 企业数字化解决方案`,
       description: siteDescription,
     },
-    alternates: { canonical: siteUrl },
+    alternates: {
+      canonical: siteUrl,
+      types: {
+        "application/rss+xml": "/api/rss",
+      },
+    },
     other,
   };
 }

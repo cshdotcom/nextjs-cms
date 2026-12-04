@@ -145,6 +145,7 @@ function UserCenterContent() {
   const [commentsPage, setCommentsPage] = useState(1);
   const [articlesPage, setArticlesPage] = useState(1);
   const [bookmarksTotal, setBookmarksTotal] = useState(0);
+  const [likesTotal, setLikesTotal] = useState(0);
   const [commentsTotal, setCommentsTotal] = useState(0);
   const [articlesTotal, setArticlesTotal] = useState(0);
 
@@ -248,26 +249,24 @@ function UserCenterContent() {
     }
   }, []);
 
-  // Fetch liked articles from localStorage
+  // Fetch liked articles from the likes API (per-user DB records)
   const fetchLikedArticles = useCallback(async () => {
+    if (!session?.user) return;
     setLoadingLikes(true);
     try {
-      const likedIds: string[] = JSON.parse(localStorage.getItem('likedArticles') || '[]');
-      if (likedIds.length === 0) {
-        setLikedArticles([]);
-        setLoadingLikes(false);
-        return;
-      }
-      const res = await fetch('/api/articles?status=published&pageSize=100');
+      const res = await fetch('/api/likes?type=article');
       if (res.ok) {
         const data = await res.json();
-        const articles = (data.data || []).filter((a: ArticleItem) => likedIds.includes(a.id));
+        const articles: ArticleItem[] = (data.data || [])
+          .map((like: { article?: ArticleItem | null }) => like.article)
+          .filter((a: ArticleItem | null | undefined): a is ArticleItem => !!a);
         setLikedArticles(articles);
+        setLikesTotal(articles.length);
       }
     } catch { /* ignore */ } finally {
       setLoadingLikes(false);
     }
-  }, []);
+  }, [session]);
 
   // Fetch user's comments
   const fetchComments = useCallback(async (page: number) => {
@@ -320,6 +319,11 @@ function UserCenterContent() {
     else if (activeTab === 'articles') fetchMyArticles(articlesPage);
   }, [activeTab, sessionStatus, bookmarksPage, commentsPage, articlesPage, fetchBookmarks, fetchLikedArticles, fetchComments, fetchMyArticles]);
 
+  // Load likes once on auth so the hero "点赞" stat reflects the API count
+  useEffect(() => {
+    if (sessionStatus === 'authenticated') fetchLikedArticles();
+  }, [sessionStatus, fetchLikedArticles]);
+
   // Change password
   const handleChangePassword = async () => {
     setPasswordError('');
@@ -371,14 +375,24 @@ function UserCenterContent() {
     } catch { /* ignore */ }
   };
 
-  // Remove from liked (localStorage)
-  const removeLike = (articleId: string) => {
+  // Remove a like (toggles it off via the likes API)
+  const removeLike = async (articleId: string) => {
+    // Optimistic removal
+    setLikedArticles(prev => prev.filter(a => a.id !== articleId));
+    setLikesTotal(prev => Math.max(0, prev - 1));
     try {
-      const likedIds: string[] = JSON.parse(localStorage.getItem('likedArticles') || '[]');
-      const updated = likedIds.filter(id => id !== articleId);
-      localStorage.setItem('likedArticles', JSON.stringify(updated));
-      setLikedArticles(prev => prev.filter(a => a.id !== articleId));
-    } catch { /* ignore */ }
+      const res = await fetch('/api/likes/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contentType: 'article', contentId: articleId }),
+      });
+      if (!res.ok) {
+        // Revert on failure
+        fetchLikedArticles();
+      }
+    } catch {
+      fetchLikedArticles();
+    }
   };
 
   // Loading & auth states
@@ -485,7 +499,7 @@ function UserCenterContent() {
               <div className="flex items-center gap-2 p-2.5 rounded-lg bg-white/60 dark:bg-white/5 backdrop-blur-sm border border-border/30">
                 <Heart className="h-4 w-4 text-red-400" />
                 <div>
-                  <p className="text-lg font-bold leading-tight">{likedArticles.length}</p>
+                  <p className="text-lg font-bold leading-tight">{likesTotal}</p>
                   <p className="text-[10px] text-muted-foreground">点赞</p>
                 </div>
               </div>
@@ -861,7 +875,7 @@ function UserCenterContent() {
             <TabsContent value="likes">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-semibold">我的点赞</h2>
-                <Badge variant="secondary">{likedArticles.length} 篇</Badge>
+                <Badge variant="secondary">{likesTotal} 篇</Badge>
               </div>
               {loadingLikes ? (
                 <LoadingSpinner />

@@ -1,0 +1,1323 @@
+     1→'use client';
+     2→
+     3→import { useEffect, useState, useRef, useCallback, useMemo, Suspense } from 'react';
+     4→import { useSession } from 'next-auth/react';
+     5→import { useRouter, useSearchParams } from 'next/navigation';
+     6→import { Button } from '@/components/ui/button';
+     7→import { Input } from '@/components/ui/input';
+     8→import { Badge } from '@/components/ui/badge';
+     9→import { Card, CardContent } from '@/components/ui/card';
+    10→import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+    11→import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+    12→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+    13→import { Textarea } from '@/components/ui/textarea';
+    14→import { Checkbox } from '@/components/ui/checkbox';
+    15→import { ScrollArea } from '@/components/ui/scroll-area';
+    16→import { Separator } from '@/components/ui/separator';
+    17→import { AdminLayoutInner } from '@/components/admin/admin-layout';
+    18→import { GalleryLightbox } from '@/components/admin/gallery-lightbox';
+    19→import { motion, AnimatePresence } from 'framer-motion';
+    20→import { toast } from 'sonner';
+    21→import {
+    22→  Upload, Trash2, Search as SearchIcon, Loader2,
+    23→  FolderOpen, Grid3X3, List, Copy, ExternalLink, X, FileText, Film, Music, File,
+    24→  Image as ImageIcon,
+    25→  FolderPlus, Folder, ChevronRight, ChevronDown, Pencil, Check, ArrowRight,
+    26→  Images, Move, CheckSquare, ImagePlus, Calendar, HardDrive, Crop, LayoutGrid, Columns3, Square
+    27→} from 'lucide-react';
+    28→
+    29→// ========== Types ==========
+    30→
+    31→interface MediaItem {
+    32→  id: string;
+    33→  name: string;
+    34→  originalName: string;
+    35→  mimeType: string;
+    36→  size: number;
+    37→  url: string;
+    38→  thumbUrl?: string;
+    39→  width?: number;
+    40→  height?: number;
+    41→  altText?: string;
+    42→  description?: string;
+    43→  folderId?: string | null;
+    44→  createdAt: string;
+    45→  folder?: { id: string; name: string } | null;
+    46→}
+    47→
+    48→interface FolderNode {
+    49→  id: string;
+    50→  name: string;
+    51→  parentId: string | null;
+    52→  children: FolderNode[];
+    53→  mediaCount: number;
+    54→}
+    55→
+    56→interface FlatFolder {
+    57→  id: string;
+    58→  name: string;
+    59→  parentId: string | null;
+    60→  mediaCount: number;
+    61→}
+    62→
+    63→// ========== Helper Functions ==========
+    64→
+    65→function formatSize(bytes: number) {
+    66→  if (bytes < 1024) return bytes + ' B';
+    67→  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+    68→  return (bytes / 1048576).toFixed(1) + ' MB';
+    69→}
+    70→
+    71→function getFileIcon(mimeType: string) {
+    72→  if (mimeType.startsWith('image/')) return <ImageIcon className="h-8 w-8 text-emerald-400" />;
+    73→  if (mimeType.startsWith('video/')) return <Film className="h-8 w-8 text-blue-400" />;
+    74→  if (mimeType.startsWith('audio/')) return <Music className="h-8 w-8 text-purple-400" />;
+    75→  if (mimeType.includes('pdf')) return <FileText className="h-8 w-8 text-red-400" />;
+    76→  return <File className="h-8 w-8 text-zinc-400" />;
+    77→}
+    78→
+    79→function isImage(mimeType: string) {
+    80→  return mimeType.startsWith('image/');
+    81→}
+    82→
+    83→function getFolderBreadcrumb(flatFolders: FlatFolder[], folderId: string | null): FlatFolder[] {
+    84→  if (!folderId) return [];
+    85→  const breadcrumb: FlatFolder[] = [];
+    86→  let current = flatFolders.find(f => f.id === folderId);
+    87→  while (current) {
+    88→    breadcrumb.unshift(current);
+    89→    current = current.parentId ? flatFolders.find(f => f.id === current!.parentId) : undefined;
+    90→  }
+    91→  return breadcrumb;
+    92→}
+    93→
+    94→// ========== Folder Tree Item Component ==========
+    95→
+    96→function FolderTreeItem({
+    97→  folder,
+    98→  depth,
+    99→  selectedFolderId,
+   100→  onSelect,
+   101→  onRename,
+   102→  onDelete,
+   103→}: {
+   104→  folder: FolderNode;
+   105→  depth: number;
+   106→  selectedFolderId: string | null;
+   107→  onSelect: (id: string | null) => void;
+   108→  onRename: (id: string, name: string) => void;
+   109→  onDelete: (id: string) => void;
+   110→}) {
+   111→  const [expanded, setExpanded] = useState(true);
+   112→  const [editing, setEditing] = useState(false);
+   113→  const [editName, setEditName] = useState(folder.name);
+   114→  const inputRef = useRef<HTMLInputElement>(null);
+   115→
+   116→  const isSelected = selectedFolderId === folder.id;
+   117→  const hasChildren = folder.children.length > 0;
+   118→
+   119→  useEffect(() => {
+   120→    if (editing && inputRef.current) {
+   121→      inputRef.current.focus();
+   122→      inputRef.current.select();
+   123→    }
+   124→  }, [editing]);
+   125→
+   126→  const handleRenameSubmit = () => {
+   127→    const trimmed = editName.trim();
+   128→    if (trimmed && trimmed !== folder.name) {
+   129→      onRename(folder.id, trimmed);
+   130→    } else {
+   131→      setEditName(folder.name);
+   132→    }
+   133→    setEditing(false);
+   134→  };
+   135→
+   136→  return (
+   137→    <div>
+   138→      <div
+   139→        className={`group flex items-center gap-1 py-1.5 px-2 rounded-md cursor-pointer transition-colors ${
+   140→          isSelected ? 'bg-emerald-500/10 text-emerald-400' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'
+   141→        }`}
+   142→        style={{ paddingLeft: `${depth * 16 + 8}px` }}
+   143→        onClick={() => onSelect(folder.id)}
+   144→      >
+   145→        {hasChildren ? (
+   146→          <button onClick={(e) => { e.stopPropagation(); setExpanded(!expanded); }} className="shrink-0 p-0.5 hover:text-zinc-200">
+   147→            {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+   148→          </button>
+   149→        ) : (
+   150→          <span className="w-[18px] shrink-0" />
+   151→        )}
+   152→        <Folder className="h-4 w-4 shrink-0" style={{ color: isSelected ? '#34d399' : undefined }} />
+   153→        {editing ? (
+   154→          <input
+   155→            ref={inputRef}
+   156→            value={editName}
+   157→            onChange={(e) => setEditName(e.target.value)}
+   158→            onBlur={handleRenameSubmit}
+   159→            onKeyDown={(e) => { if (e.key === 'Enter') handleRenameSubmit(); if (e.key === 'Escape') { setEditName(folder.name); setEditing(false); } }}
+   160→            className="flex-1 min-w-0 bg-zinc-800 border border-zinc-600 rounded px-1.5 py-0.5 text-xs text-white outline-none focus:border-emerald-500"
+   161→            onClick={(e) => e.stopPropagation()}
+   162→          />
+   163→        ) : (
+   164→          <span className="flex-1 min-w-0 truncate text-xs font-medium">{folder.name}</span>
+   165→        )}
+   166→        <span className="text-[10px] text-zinc-600 shrink-0">{folder.mediaCount}</span>
+   167→        {!editing && (
+   168→          <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+   169→            <button
+   170→              onClick={(e) => { e.stopPropagation(); setEditing(true); setEditName(folder.name); }}
+   171→              className="p-0.5 rounded hover:bg-zinc-700 text-zinc-500 hover:text-zinc-300"
+   172→              title="重命名"
+   173→            >
+   174→              <Pencil className="h-3 w-3" />
+   175→            </button>
+   176→            {folder.mediaCount === 0 && folder.children.length === 0 && (
+   177→              <button
+   178→                onClick={(e) => { e.stopPropagation(); onDelete(folder.id); }}
+   179→                className="p-0.5 rounded hover:bg-zinc-700 text-zinc-500 hover:text-red-400"
+   180→                title="删除"
+   181→              >
+   182→                <Trash2 className="h-3 w-3" />
+   183→              </button>
+   184→            )}
+   185→          </div>
+   186→        )}
+   187→      </div>
+   188→      {expanded && hasChildren && (
+   189→        <div>
+   190→          {folder.children.map((child) => (
+   191→            <FolderTreeItem
+   192→              key={child.id}
+   193→              folder={child}
+   194→              depth={depth + 1}
+   195→              selectedFolderId={selectedFolderId}
+   196→              onSelect={onSelect}
+   197→              onRename={onRename}
+   198→              onDelete={onDelete}
+   199→            />
+   200→          ))}
+   201→        </div>
+   202→      )}
+   203→    </div>
+   204→  );
+   205→}
+   206→
+   207→// ========== Main Media Page Component ==========
+   208→
+   209→// ========== Album Card Component ==========
+   210→
+   211→function AlbumCard({
+   212→  folder,
+   213→  onClick,
+   214→}: {
+   215→  folder: FolderNode;
+   216→  onClick: () => void;
+   217→}) {
+   218→  // We'll find a thumbnail from the folder's media count context
+   219→  // For simplicity, we show the folder icon if no thumbnail is available
+   220→  return (
+   221→    <motion.div
+   222→      initial={{ opacity: 0, y: 10 }}
+   223→      animate={{ opacity: 1, y: 0 }}
+   224→      whileHover={{ y: -2 }}
+   225→      className="group cursor-pointer"
+   226→      onClick={onClick}
+   227→    >
+   228→      <div className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden hover:border-zinc-700 transition-all">
+   229→        {/* Album thumbnail */}
+   230→        <div className="aspect-[4/3] bg-zinc-800 relative overflow-hidden">
+   231→          <div className="absolute inset-0 flex items-center justify-center">
+   232→            <Folder className="h-12 w-12 text-zinc-600 group-hover:text-emerald-500/50 transition-colors" />
+   233→          </div>
+   234→          {/* Gradient overlay at bottom */}
+   235→          <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-zinc-900 to-transparent" />
+   236→        </div>
+   237→        {/* Album info */}
+   238→        <div className="p-3">
+   239→          <h3 className="text-sm font-semibold text-white truncate group-hover:text-emerald-400 transition-colors">{folder.name}</h3>
+   240→          <p className="text-xs text-zinc-500 mt-0.5">{folder.mediaCount} 张图片</p>
+   241→        </div>
+   242→      </div>
+   243→    </motion.div>
+   244→  );
+   245→}
+   246→
+   247→// ========== Inner Page Component (needs useSearchParams in Suspense) ==========
+   248→
+   249→function MediaPageInner() {
+   250→  const { data: session, status } = useSession();
+   251→  const router = useRouter();
+   252→
+   253→  // Media state
+   254→  const [media, setMedia] = useState<MediaItem[]>([]);
+   255→  const [loading, setLoading] = useState(true);
+   256→  const [searchQuery, setSearchQuery] = useState('');
+   257→  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+   258→  const [gridSize, setGridSize] = useState<'small' | 'medium' | 'large'>('medium');
+   259→  const [typeFilter, setTypeFilter] = useState('all');
+   260→  const [dateRange, setDateRange] = useState<{ start: string; end: string }>({ start: '', end: '' });
+   261→
+   262→  // Gallery mode detection
+   263→  const searchParams = useSearchParams();
+   264→  const isGalleryMode = searchParams.get('view') === 'gallery';
+   265→
+   266→  // Auto-set image filter in gallery mode
+   267→  useEffect(() => {
+   268→    if (isGalleryMode && typeFilter !== 'image') {
+   269→      setTypeFilter('image');
+   270→    }
+   271→  }, [isGalleryMode, typeFilter]);
+   272→
+   273→  // Lightbox state
+   274→  const [lightboxOpen, setLightboxOpen] = useState(false);
+   275→  const [lightboxIndex, setLightboxIndex] = useState(0);
+   276→
+   277→  // Filter images only for gallery mode
+   278→  const galleryImages = useMemo(() => media.filter(m => isImage(m.mimeType)), [media]);
+   279→
+   280→  // Date-filtered media
+   281→  const filteredMedia = useMemo(() => {
+   282→    return media.filter(m => {
+   283→      if (dateRange.start) {
+   284→        const itemDate = new Date(m.createdAt).toISOString().split('T')[0];
+   285→        if (itemDate < dateRange.start) return false;
+   286→      }
+   287→      if (dateRange.end) {
+   288→        const itemDate = new Date(m.createdAt).toISOString().split('T')[0];
+   289→        if (itemDate > dateRange.end) return false;
+   290→      }
+   291→      return true;
+   292→    });
+   293→  }, [media, dateRange]);
+   294→
+   295→  // Storage usage calculation
+   296→  const storageInfo = useMemo(() => {
+   297→    const totalSize = media.reduce((sum, m) => sum + m.size, 0);
+   298→    const maxStorage = 500 * 1024 * 1024; // 500MB limit
+   299→    const usedPercent = Math.min(100, (totalSize / maxStorage) * 100);
+   300→    return { totalSize, maxStorage, usedPercent };
+   301→  }, [media]);
+   302→
+   303→  // Grid size class mapping
+   304→  const gridSizeClasses = useMemo(() => {
+   305→    if (gridSize === 'small') return 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-2';
+   306→    if (gridSize === 'large') return 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4';
+   307→    return 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3';
+   308→  }, [gridSize]);
+   309→  const [uploading, setUploading] = useState(false);
+   310→  const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number; fileName: string } | null>(null);
+   311→  const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
+   312→  const fileInputRef = useRef<HTMLInputElement>(null);
+   313→
+   314→  // Folder state
+   315→  const [folders, setFolders] = useState<FolderNode[]>([]);
+   316→  const [flatFolders, setFlatFolders] = useState<FlatFolder[]>([]);
+   317→  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+   318→  const [showFolderDialog, setShowFolderDialog] = useState(false);
+   319→  const [newFolderName, setNewFolderName] = useState('');
+   320→  const [newFolderParent, setNewFolderParent] = useState<string>('');
+   321→
+   322→  // Batch selection state
+   323→  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+   324→  const [showBatchDeleteDialog, setShowBatchDeleteDialog] = useState(false);
+   325→  const [showBatchMoveDialog, setShowBatchMoveDialog] = useState(false);
+   326→  const [batchMoveFolderId, setBatchMoveFolderId] = useState<string>('');
+   327→
+   328→  // Detail dialog editing state
+   329→  const [editAltText, setEditAltText] = useState('');
+   330→  const [editDescription, setEditDescription] = useState('');
+   331→  const [editFolderId, setEditFolderId] = useState<string>('');
+   332→  const [detailSaving, setDetailSaving] = useState(false);
+   333→
+   334→  // ========== Effects ==========
+   335→
+   336→  useEffect(() => { if (status === 'unauthenticated') router.push('/admin/login'); }, [status, router]);
+   337→  useEffect(() => { if (status === 'authenticated') { fetchMedia(); fetchFolders(); } }, [status, searchQuery, typeFilter, selectedFolderId]);
+   338→
+   339→  // Open lightbox for gallery mode
+   340→  const openLightbox = (item: MediaItem) => {
+   341→    const idx = galleryImages.findIndex(m => m.id === item.id);
+   342→    if (idx >= 0) {
+   343→      setLightboxIndex(idx);
+   344→      setLightboxOpen(true);
+   345→    }
+   346→  };
+   347→
+   348→  // ========== Data Fetching ==========
+   349→
+   350→  const fetchMedia = useCallback(async () => {
+   351→    try {
+   352→      const params = new URLSearchParams();
+   353→      if (searchQuery) params.set('search', searchQuery);
+   354→      if (typeFilter !== 'all') params.set('type', typeFilter);
+   355→      if (selectedFolderId) params.set('folderId', selectedFolderId);
+   356→      else if (selectedFolderId === null) params.set('folderId', 'null');
+   357→      const res = await fetch(`/api/media?${params.toString()}`);
+   358→      if (res.ok) {
+   359→        const data = await res.json();
+   360→        setMedia(Array.isArray(data) ? data : data.data || []);
+   361→      }
+   362→    } catch { toast.error('加载媒体失败'); }
+   363→    finally { setLoading(false); }
+   364→  }, [searchQuery, typeFilter, selectedFolderId]);
+   365→
+   366→  const fetchFolders = async () => {
+   367→    try {
+   368→      const res = await fetch('/api/media/folders');
+   369→      if (res.ok) {
+   370→        const data = await res.json();
+   371→        setFolders(data.tree || []);
+   372→        setFlatFolders(data.flat || []);
+   373→      }
+   374→    } catch { toast.error('加载文件夹失败'); }
+   375→  };
+   376→
+   377→  // ========== Upload ==========
+   378→
+   379→  const handleUpload = async (files: FileList | null) => {
+   380→    if (!files || files.length === 0) return;
+   381→    setUploading(true);
+   382→    const fileArray = Array.from(files);
+   383→    try {
+   384→      for (let i = 0; i < fileArray.length; i++) {
+   385→        const file = fileArray[i];
+   386→        setUploadProgress({ current: i + 1, total: fileArray.length, fileName: file.name });
+   387→        const formData = new FormData();
+   388→        formData.append('file', file);
+   389→        if (selectedFolderId) formData.append('folderId', selectedFolderId);
+   390→        const res = await fetch('/api/media/upload', { method: 'POST', body: formData });
+   391→        if (!res.ok) {
+   392→          const data = await res.json();
+   393→          toast.error(data.error || `上传 ${file.name} 失败`);
+   394→        }
+   395→      }
+   396→      toast.success(`已上传 ${fileArray.length} 个文件`);
+   397→      fetchMedia();
+   398→      fetchFolders();
+   399→    } catch { toast.error('上传失败'); }
+   400→    finally { setUploading(false); setUploadProgress(null); }
+   401→  };
+   402→
+   403→  // ========== Delete ==========
+   404→
+   405→  const deleteMedia = async (id: string) => {
+   406→    if (!confirm('确定删除此文件？')) return;
+   407→    try {
+   408→      const res = await fetch(`/api/media/${id}`, { method: 'DELETE' });
+   409→      if (res.ok) { toast.success('已删除'); fetchMedia(); fetchFolders(); setSelectedMedia(null); }
+   410→      else toast.error('删除失败');
+   411→    } catch { toast.error('删除失败'); }
+   412→  };
+   413→
+   414→  // ========== Copy URL ==========
+   415→
+   416→  const copyUrl = (url: string) => {
+   417→    navigator.clipboard.writeText(window.location.origin + url);
+   418→    toast.success('链接已复制');
+   419→  };
+   420→
+   421→  const batchCopyUrls = () => {
+   422→    const urls = media
+   423→      .filter(m => selectedIds.has(m.id))
+   424→      .map(m => window.location.origin + m.url);
+   425→    navigator.clipboard.writeText(urls.join('\n'));
+   426→    toast.success(`已复制 ${urls.length} 个链接`);
+   427→  };
+   428→
+   429→  // ========== Batch Operations ==========
+   430→
+   431→  const batchDelete = async () => {
+   432→    try {
+   433→      const res = await fetch('/api/media', {
+   434→        method: 'POST',
+   435→        headers: { 'Content-Type': 'application/json' },
+   436→        body: JSON.stringify({ action: 'batch-delete', ids: Array.from(selectedIds) }),
+   437→      });
+   438→      if (res.ok) {
+   439→        const data = await res.json();
+   440→        toast.success(`已删除 ${data.deleted} 个文件`);
+   441→        setSelectedIds(new Set());
+   442→        fetchMedia();
+   443→        fetchFolders();
+   444→      } else {
+   445→        toast.error('批量删除失败');
+   446→      }
+   447→    } catch { toast.error('批量删除失败'); }
+   448→    setShowBatchDeleteDialog(false);
+   449→  };
+   450→
+   451→  const batchMove = async () => {
+   452→    try {
+   453→      const targetFolderId = batchMoveFolderId === '__root__' ? null : batchMoveFolderId;
+   454→      const res = await fetch('/api/media', {
+   455→        method: 'POST',
+   456→        headers: { 'Content-Type': 'application/json' },
+   457→        body: JSON.stringify({ action: 'batch-move', ids: Array.from(selectedIds), folderId: targetFolderId }),
+   458→      });
+   459→      if (res.ok) {
+   460→        const data = await res.json();
+   461→        toast.success(`已移动 ${data.moved} 个文件`);
+   462→        setSelectedIds(new Set());
+   463→        fetchMedia();
+   464→        fetchFolders();
+   465→      } else {
+   466→        toast.error('批量移动失败');
+   467→      }
+   468→    } catch { toast.error('批量移动失败'); }
+   469→    setShowBatchMoveDialog(false);
+   470→  };
+   471→
+   472→  // ========== Folder Operations ==========
+   473→
+   474→  const createFolder = async () => {
+   475→    if (!newFolderName.trim()) { toast.error('文件夹名称不能为空'); return; }
+   476→    try {
+   477→      const res = await fetch('/api/media/folders', {
+   478→        method: 'POST',
+   479→        headers: { 'Content-Type': 'application/json' },
+   480→        body: JSON.stringify({ name: newFolderName.trim(), parentId: newFolderParent || null }),
+   481→      });
+   482→      if (res.ok) {
+   483→        toast.success('文件夹已创建');
+   484→        setNewFolderName('');
+   485→        setNewFolderParent('');
+   486→        setShowFolderDialog(false);
+   487→        fetchFolders();
+   488→      } else {
+   489→        const data = await res.json();
+   490→        toast.error(data.error || '创建失败');
+   491→      }
+   492→    } catch { toast.error('创建文件夹失败'); }
+   493→  };
+   494→
+   495→  const renameFolder = async (id: string, name: string) => {
+   496→    try {
+   497→      const res = await fetch(`/api/media/folders/${id}`, {
+   498→        method: 'PUT',
+   499→        headers: { 'Content-Type': 'application/json' },
+   500→        body: JSON.stringify({ name }),
+   501→      });
+   502→      if (res.ok) {
+   503→        toast.success('文件夹已重命名');
+   504→        fetchFolders();
+   505→      } else {
+   506→        const data = await res.json();
+   507→        toast.error(data.error || '重命名失败');
+   508→      }
+   509→    } catch { toast.error('重命名失败'); }
+   510→  };
+   511→
+   512→  const deleteFolder = async (id: string) => {
+   513→    if (!confirm('确定删除此文件夹？')) return;
+   514→    try {
+   515→      const res = await fetch(`/api/media/folders/${id}`, { method: 'DELETE' });
+   516→      if (res.ok) {
+   517→        toast.success('文件夹已删除');
+   518→        if (selectedFolderId === id) setSelectedFolderId(null);
+   519→        fetchFolders();
+   520→      } else {
+   521→        const data = await res.json();
+   522→        toast.error(data.error || '删除失败');
+   523→      }
+   524→    } catch { toast.error('删除失败'); }
+   525→  };
+   526→
+   527→  // ========== Selection ==========
+   528→
+   529→  const toggleSelect = (id: string) => {
+   530→    setSelectedIds(prev => {
+   531→      const next = new Set(prev);
+   532→      if (next.has(id)) next.delete(id);
+   533→      else next.add(id);
+   534→      return next;
+   535→    });
+   536→  };
+   537→
+   538→  const toggleSelectAll = () => {
+   539→    if (selectedIds.size === media.length) {
+   540→      setSelectedIds(new Set());
+   541→    } else {
+   542→      setSelectedIds(new Set(media.map(m => m.id)));
+   543→    }
+   544→  };
+   545→
+   546→  // ========== Detail Dialog ==========
+   547→
+   548→  const openDetailDialog = (item: MediaItem) => {
+   549→    setSelectedMedia(item);
+   550→    setEditAltText(item.altText || '');
+   551→    setEditDescription(item.description || '');
+   552→    setEditFolderId(item.folderId || '__root__');
+   553→  };
+   554→
+   555→  const saveDetailChanges = async () => {
+   556→    if (!selectedMedia) return;
+   557→    setDetailSaving(true);
+   558→    try {
+   559→      const folderIdValue = editFolderId === '__root__' ? null : editFolderId;
+   560→      const res = await fetch(`/api/media/${selectedMedia.id}`, {
+   561→        method: 'PUT',
+   562→        headers: { 'Content-Type': 'application/json' },
+   563→        body: JSON.stringify({
+   564→          altText: editAltText,
+   565→          description: editDescription,
+   566→          folderId: folderIdValue,
+   567→        }),
+   568→      });
+   569→      if (res.ok) {
+   570→        toast.success('已保存');
+   571→        fetchMedia();
+   572→        fetchFolders();
+   573→        // Update local selected media
+   574→        const updated = await res.json();
+   575→        setSelectedMedia(updated);
+   576→      } else {
+   577→        toast.error('保存失败');
+   578→      }
+   579→    } catch { toast.error('保存失败'); }
+   580→    setDetailSaving(false);
+   581→  };
+   582→
+   583→  // ========== Reference Count ==========
+   584→
+   585→  // Simple check: how many articles reference this media URL
+   586→  const getReferenceCount = (item: MediaItem) => {
+   587→    // We'll show this info in the detail dialog. For now, return a placeholder
+   588→    // The actual count would require checking article coverImage and content fields
+   589→    return null;
+   590→  };
+   591→
+   592→  // ========== Breadcrumb ==========
+   593→
+   594→  const breadcrumb = getFolderBreadcrumb(flatFolders, selectedFolderId);
+   595→
+   596→  // ========== Loading ==========
+   597→
+   598→  const activeItem = isGalleryMode ? 'gallery' : 'attachments';
+   599→
+   600→  if (status === 'loading' || loading) {
+   601→    return (
+   602→      <AdminLayoutInner activeItem={activeItem}>
+   603→        <div className="p-4 md:p-8">
+   604→          <div className="flex items-center justify-between mb-6">
+   605→            <div>
+   606→              <div className="animate-pulse bg-zinc-800 rounded h-6 w-32 mb-2" />
+   607→              <div className="animate-pulse bg-zinc-800 rounded h-4 w-48" />
+   608→            </div>
+   609→          </div>
+   610→          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+   611→            {Array.from({ length: 12 }).map((_, i) => (
+   612→              <div key={i} className="bg-zinc-900 border border-zinc-800 rounded-lg overflow-hidden">
+   613→                <div className="aspect-square bg-zinc-800 animate-pulse" />
+   614→                <div className="p-2">
+   615→                  <div className="animate-pulse bg-zinc-800 rounded h-3 w-3/4 mb-1" />
+   616→                  <div className="animate-pulse bg-zinc-800 rounded h-2 w-1/2" />
+   617→                </div>
+   618→              </div>
+   619→            ))}
+   620→          </div>
+   621→        </div>
+   622→      </AdminLayoutInner>
+   623→    );
+   624→  }
+   625→
+   626→  return (
+   627→    <AdminLayoutInner activeItem={activeItem}>
+   628→      {/* Header */}
+   629→      <div className="sticky top-0 z-30 bg-zinc-900/80 backdrop-blur-xl border-b border-zinc-800 px-4 md:px-8 py-4 flex items-center justify-between">
+   630→        <div>
+   631→          <h1 className="text-xl font-bold">{isGalleryMode ? '图库' : '媒体管理'}</h1>
+   632→          <p className="text-zinc-400 text-sm hidden sm:block">{isGalleryMode ? '浏览和管理图片资源' : '上传和管理网站媒体文件'}</p>
+   633→        </div>
+   634→        <div className="flex items-center gap-2">
+   635→          <Button onClick={() => setShowFolderDialog(true)} className="gap-2 bg-zinc-800 hover:bg-zinc-700 text-white text-sm border border-zinc-700">
+   636→            <FolderPlus className="h-4 w-4" />
+   637→            <span className="hidden sm:inline">新建文件夹</span>
+   638→          </Button>
+   639→          <input
+   640→            ref={fileInputRef}
+   641→            type="file"
+   642→            multiple
+   643→            className="hidden"
+   644→            onChange={e => handleUpload(e.target.files)}
+   645→            accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.zip"
+   646→          />
+   647→          <Button onClick={() => fileInputRef.current?.click()} disabled={uploading} className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm relative">
+   648→            {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+   649→            <span className="hidden sm:inline">{uploading && uploadProgress ? `${uploadProgress.current}/${uploadProgress.total}` : '上传文件'}</span><span className="sm:hidden">上传</span>
+   650→          </Button>
+   651→        </div>
+   652→      </div>
+   653→
+   654→      {/* Drop zone - hidden in gallery mode */}
+   655→      {!isGalleryMode && (
+   656→        <div
+   657→          className={`mx-4 md:mx-8 mt-4 border-2 border-dashed rounded-xl p-6 text-center transition-all cursor-pointer ${uploading ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-zinc-800 hover:border-emerald-500/50'}`}
+   658→          onClick={() => !uploading && fileInputRef.current?.click()}
+   659→          onDragOver={e => { e.preventDefault(); e.currentTarget.classList.add('border-emerald-500/50', 'bg-emerald-500/5'); }}
+   660→          onDragLeave={e => { e.currentTarget.classList.remove('border-emerald-500/50', 'bg-emerald-500/5'); }}
+   661→          onDrop={e => { e.preventDefault(); e.currentTarget.classList.remove('border-emerald-500/50', 'bg-emerald-500/5'); handleUpload(e.dataTransfer.files); }}
+   662→        >
+   663→          {uploading && uploadProgress ? (
+   664→            <>
+   665→              <div className="w-12 h-12 mx-auto mb-3 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
+   666→              <p className="text-emerald-400 text-sm font-medium">正在上传: {uploadProgress.fileName}</p>
+   667→              <p className="text-zinc-400 text-xs mt-1">{uploadProgress.current} / {uploadProgress.total} 个文件</p>
+   668→              <div className="w-48 h-1.5 bg-zinc-800 rounded-full mx-auto mt-3 overflow-hidden">
+   669→                <div className="h-full bg-emerald-500 rounded-full transition-all duration-300" style={{ width: `${(uploadProgress.current / uploadProgress.total) * 100}%` }} />
+   670→              </div>
+   671→            </>
+   672→          ) : (
+   673→            <>
+   674→              <Upload className="h-8 w-8 mx-auto text-zinc-600 mb-2" />
+   675→              <p className="text-zinc-400 text-sm">拖拽文件到此处或点击上传</p>
+   676→              <p className="text-zinc-600 text-xs mt-1">
+   677→                支持图片、视频、音频、文档等文件
+   678→                {selectedFolderId && <span className="text-emerald-500/80 ml-1">→ 将上传到当前文件夹</span>}
+   679→              </p>
+   680→            </>
+   681→          )}
+   682→        </div>
+   683→      )}
+   684→
+   685→      <div className="p-4 md:p-8 flex gap-6">
+   686→        {/* ===== Folder Sidebar ===== */}
+   687→        <div className="hidden lg:block w-56 shrink-0">
+   688→          <div className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden">
+   689→            <div className="px-3 py-2.5 border-b border-zinc-800 flex items-center justify-between">
+   690→              <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">文件夹</span>
+   691→              <Button
+   692→                variant="ghost"
+   693→                size="icon"
+   694→                className="h-6 w-6 text-zinc-500 hover:text-emerald-400"
+   695→                onClick={() => setShowFolderDialog(true)}
+   696→                title="新建文件夹"
+   697→              >
+   698→                <FolderPlus className="h-3.5 w-3.5" />
+   699→              </Button>
+   700→            </div>
+   701→            <ScrollArea className="max-h-[calc(100vh-16rem)]">
+   702→              <div className="p-2 space-y-0.5">
+   703→                {/* All files option */}
+   704→                <button
+   705→                  onClick={() => setSelectedFolderId(null)}
+   706→                  className={`w-full flex items-center gap-2 py-1.5 px-2 rounded-md text-xs font-medium transition-colors ${
+   707→                    selectedFolderId === null ? 'bg-emerald-500/10 text-emerald-400' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'
+   708→                  }`}
+   709→                >
+   710→                  <Images className="h-4 w-4 shrink-0" />
+   711→                  <span className="flex-1 text-left truncate">全部文件</span>
+   712→                </button>
+   713→                <Separator className="bg-zinc-800 my-1" />
+   714→                {folders.map(folder => (
+   715→                  <FolderTreeItem
+   716→                    key={folder.id}
+   717→                    folder={folder}
+   718→                    depth={0}
+   719→                    selectedFolderId={selectedFolderId}
+   720→                    onSelect={setSelectedFolderId}
+   721→                    onRename={renameFolder}
+   722→                    onDelete={deleteFolder}
+   723→                  />
+   724→                ))}
+   725→              </div>
+   726→            </ScrollArea>
+   727→          </div>
+   728→        </div>
+   729→
+   730→        {/* ===== Main Content ===== */}
+   731→        <div className="flex-1 min-w-0">
+   732→          {/* Breadcrumb */}
+   733→          {breadcrumb.length > 0 && (
+   734→            <div className="flex items-center gap-1 mb-4 text-sm flex-wrap">
+   735→              <button
+   736→                onClick={() => setSelectedFolderId(null)}
+   737→                className="text-zinc-400 hover:text-emerald-400 transition-colors"
+   738→              >
+   739→                全部文件
+   740→              </button>
+   741→              {breadcrumb.map((crumb, idx) => (
+   742→                <div key={crumb.id} className="flex items-center gap-1">
+   743→                  <ChevronRight className="h-3.5 w-3.5 text-zinc-600" />
+   744→                  {idx === breadcrumb.length - 1 ? (
+   745→                    <span className="text-emerald-400 font-medium">{crumb.name}</span>
+   746→                  ) : (
+   747→                    <button
+   748→                      onClick={() => setSelectedFolderId(crumb.id)}
+   749→                      className="text-zinc-400 hover:text-emerald-400 transition-colors"
+   750→                    >
+   751→                      {crumb.name}
+   752→                    </button>
+   753→                  )}
+   754→                </div>
+   755→              ))}
+   756→            </div>
+   757→          )}
+   758→
+   759→          {/* Filters */}
+   760→          <div className="flex flex-wrap gap-3 mb-4">
+   761→            <div className="relative flex-1 min-w-[200px] max-w-md">
+   762→              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
+   763→              <Input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="搜索文件..." className="pl-10 bg-zinc-900 border-zinc-800 text-white" />
+   764→            </div>
+   765→            <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="rounded-md bg-zinc-900 border border-zinc-800 text-white px-3 py-2 text-sm">
+   766→              <option value="all">全部类型</option>
+   767→              <option value="image">图片</option>
+   768→              <option value="video">视频</option>
+   769→              <option value="audio">音频</option>
+   770→              <option value="document">文档</option>
+   771→            </select>
+   772→            <div className="flex border border-zinc-800 rounded-md overflow-hidden">
+   773→              <button onClick={() => setViewMode('grid')} className={`p-2 ${viewMode === 'grid' ? 'bg-zinc-800 text-white' : 'text-zinc-400'}`}><Grid3X3 className="h-4 w-4" /></button>
+   774→              <button onClick={() => setViewMode('list')} className={`p-2 ${viewMode === 'list' ? 'bg-zinc-800 text-white' : 'text-zinc-400'}`}><List className="h-4 w-4" /></button>
+   775→            </div>
+   776→
+   777→            {/* Grid size toggle */}
+   778→            {viewMode === 'grid' && (
+   779→              <div className="flex border border-zinc-800 rounded-md overflow-hidden">
+   780→                <button onClick={() => setGridSize('small')} className={`p-2 ${gridSize === 'small' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'}`} title="小缩略图">
+   781→                  <LayoutGrid className="h-4 w-4" />
+   782→                </button>
+   783→                <button onClick={() => setGridSize('medium')} className={`p-2 ${gridSize === 'medium' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'}`} title="中缩略图">
+   784→                  <Columns3 className="h-4 w-4" />
+   785→                </button>
+   786→                <button onClick={() => setGridSize('large')} className={`p-2 ${gridSize === 'large' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'}`} title="大缩略图">
+   787→                  <Square className="h-4 w-4" />
+   788→                </button>
+   789→              </div>
+   790→            )}
+   791→
+   792→            {/* Select All checkbox */}
+   793→            {media.length > 0 && (
+   794→              <label className="flex items-center gap-2 text-sm text-zinc-400 cursor-pointer select-none">
+   795→                <Checkbox
+   796→                  checked={selectedIds.size === media.length && media.length > 0}
+   797→                  onCheckedChange={toggleSelectAll}
+   798→                  className="border-zinc-600 data-[state=checked]:bg-emerald-600 data-[state=checked]:border-emerald-600"
+   799→                />
+   800→                全选
+   801→              </label>
+   802→            )}
+   803→          </div>
+   804→
+   805→          {/* Date range filter and storage indicator */}
+   806→          <div className="flex flex-wrap gap-3 mb-6 items-center">
+   807→            <div className="flex items-center gap-2">
+   808→              <Calendar className="h-4 w-4 text-zinc-500" />
+   809→              <input
+   810→                type="date"
+   811→                value={dateRange.start}
+   812→                onChange={e => setDateRange(prev => ({ ...prev, start: e.target.value }))}
+   813→                className="rounded-md bg-zinc-900 border border-zinc-800 text-white px-2 py-1.5 text-xs"
+   814→                placeholder="开始日期"
+   815→              />
+   816→              <span className="text-zinc-600 text-xs">至</span>
+   817→              <input
+   818→                type="date"
+   819→                value={dateRange.end}
+   820→                onChange={e => setDateRange(prev => ({ ...prev, end: e.target.value }))}
+   821→                className="rounded-md bg-zinc-900 border border-zinc-800 text-white px-2 py-1.5 text-xs"
+   822→                placeholder="结束日期"
+   823→              />
+   824→              {(dateRange.start || dateRange.end) && (
+   825→                <button
+   826→                  onClick={() => setDateRange({ start: '', end: '' })}
+   827→                  className="text-xs text-zinc-500 hover:text-zinc-300 px-1.5 py-1 rounded hover:bg-zinc-800"
+   828→                >
+   829→                  清除
+   830→                </button>
+   831→              )}
+   832→            </div>
+   833→            <div className="flex-1" />
+   834→            {/* Storage usage indicator */}
+   835→            <div className="flex items-center gap-2 text-xs text-zinc-400">
+   836→              <HardDrive className="h-3.5 w-3.5" />
+   837→              <span>{formatSize(storageInfo.totalSize)}</span>
+   838→              <span className="text-zinc-600">/</span>
+   839→              <span className="text-zinc-500">{formatSize(storageInfo.maxStorage)}</span>
+   840→              <div className="w-24 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+   841→                <div
+   842→                  className={`h-full rounded-full transition-all duration-500 ${
+   843→                    storageInfo.usedPercent > 80 ? 'bg-red-500' : storageInfo.usedPercent > 60 ? 'bg-amber-500' : 'bg-emerald-500'
+   844→                  }`}
+   845→                  style={{ width: `${storageInfo.usedPercent}%` }}
+   846→                />
+   847→              </div>
+   848→              <span className="text-zinc-500">{storageInfo.usedPercent.toFixed(1)}%</span>
+   849→            </div>
+   850→          </div>
+   851→
+   852→          {/* Batch Action Toolbar */}
+   853→          <AnimatePresence>
+   854→            {selectedIds.size > 0 && (
+   855→              <motion.div
+   856→                initial={{ opacity: 0, y: -10 }}
+   857→                animate={{ opacity: 1, y: 0 }}
+   858→                exit={{ opacity: 0, y: -10 }}
+   859→                className="mb-4 flex items-center gap-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-4 py-2.5"
+   860→              >
+   861→                <CheckSquare className="h-4 w-4 text-emerald-400" />
+   862→                <span className="text-sm font-medium text-emerald-400">已选择 {selectedIds.size} 个文件</span>
+   863→                <div className="flex-1" />
+   864→                <Button variant="ghost" size="sm" onClick={batchCopyUrls} className="gap-1.5 text-zinc-300 hover:text-white text-xs">
+   865→                  <Copy className="h-3.5 w-3.5" />复制链接
+   866→                </Button>
+   867→                <Button variant="ghost" size="sm" onClick={() => { setBatchMoveFolderId(''); setShowBatchMoveDialog(true); }} className="gap-1.5 text-zinc-300 hover:text-white text-xs">
+   868→                  <Move className="h-3.5 w-3.5" />移动到
+   869→                </Button>
+   870→                <Button variant="ghost" size="sm" onClick={() => setShowBatchDeleteDialog(true)} className="gap-1.5 text-red-400 hover:text-red-300 text-xs">
+   871→                  <Trash2 className="h-3.5 w-3.5" />批量删除
+   872→                </Button>
+   873→                <Button variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())} className="text-zinc-500 hover:text-zinc-300 text-xs">
+   874→                  取消选择
+   875→                </Button>
+   876→              </motion.div>
+   877→            )}
+   878→          </AnimatePresence>
+   879→
+   880→          {/* ===== Gallery Mode: Album View (no folder selected) ===== */}
+   881→          {isGalleryMode && !selectedFolderId ? (
+   882→            <>
+   883→              {folders.length === 0 && galleryImages.length === 0 ? (
+   884→                <div className="text-center py-16 text-zinc-500">
+   885→                  <ImageIcon className="h-12 w-12 mx-auto mb-4 opacity-30" />
+   886→                  <p className="text-lg font-medium">暂无图片</p>
+   887→                  <p className="text-sm">上传图片后，将在此处展示图库</p>
+   888→                </div>
+   889→              ) : (
+   890→                <>
+   891→                  {/* Root-level images (not in any folder) */}
+   892→                  {galleryImages.length > 0 && (
+   893→                    <div className="mb-8">
+   894→                      <div className="flex items-center gap-2 mb-4">
+   895→                        <ImagePlus className="h-4 w-4 text-emerald-400" />
+   896→                        <h2 className="text-sm font-semibold text-zinc-300">未分类图片</h2>
+   897→                        <Badge variant="secondary" className="bg-zinc-800 text-zinc-400 text-[10px]">{galleryImages.length}</Badge>
+   898→                      </div>
+   899→                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+   900→                        {galleryImages.map((item, idx) => (
+   901→                          <motion.div
+   902→                            key={item.id}
+   903→                            initial={{ opacity: 0, scale: 0.95 }}
+   904→                            animate={{ opacity: 1, scale: 1 }}
+   905→                            transition={{ delay: idx * 0.03 }}
+   906→                            className="group cursor-pointer relative rounded-xl overflow-hidden bg-zinc-900 border border-zinc-800 hover:border-zinc-700 transition-all"
+   907→                            onClick={() => openLightbox(item)}
+   908→                          >
+   909→                            <div className="aspect-[4/3] overflow-hidden">
+   910→                              <img
+   911→                                src={item.thumbUrl || item.url}
+   912→                                alt={item.altText || item.name}
+   913→                                className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+   914→                              />
+   915→                            </div>
+   916→                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+   917→                            <div className="absolute bottom-0 left-0 right-0 p-3 opacity-0 group-hover:opacity-100 transition-opacity">
+   918→                              <p className="text-xs font-medium text-white truncate">{item.originalName}</p>
+   919→                              {item.width && item.height && (
+   920→                                <p className="text-[10px] text-white/60">{item.width} × {item.height}</p>
+   921→                              )}
+   922→                            </div>
+   923→                          </motion.div>
+   924→                        ))}
+   925→                      </div>
+   926→                    </div>
+   927→                  )}
+   928→                  {/* Album cards */}
+   929→                  {folders.length > 0 && (
+   930→                    <div>
+   931→                      <div className="flex items-center gap-2 mb-4">
+   932→                        <Folder className="h-4 w-4 text-emerald-400" />
+   933→                        <h2 className="text-sm font-semibold text-zinc-300">相册</h2>
+   934→                        <Badge variant="secondary" className="bg-zinc-800 text-zinc-400 text-[10px]">{folders.length}</Badge>
+   935→                      </div>
+   936→                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+   937→                        {folders.map(folder => (
+   938→                          <AlbumCard
+   939→                            key={folder.id}
+   940→                            folder={folder}
+   941→                            onClick={() => setSelectedFolderId(folder.id)}
+   942→                          />
+   943→                        ))}
+   944→                      </div>
+   945→                    </div>
+   946→                  )}
+   947→                </>
+   948→              )}
+   949→            </>
+   950→          ) : isGalleryMode ? (
+   951→            /* ===== Gallery Mode: Masonry Grid (folder selected) ===== */
+   952→            <>
+   953→              {galleryImages.length === 0 ? (
+   954→                <div className="text-center py-16 text-zinc-500">
+   955→                  <ImageIcon className="h-12 w-12 mx-auto mb-4 opacity-30" />
+   956→                  <p className="text-lg font-medium">此文件夹暂无图片</p>
+   957→                  <p className="text-sm">上传图片后，将在此处展示</p>
+   958→                </div>
+   959→              ) : (
+   960→                <div className="columns-2 sm:columns-3 md:columns-4 gap-3 space-y-3">
+   961→                  {galleryImages.map((item, idx) => (
+   962→                    <motion.div
+   963→                      key={item.id}
+   964→                      initial={{ opacity: 0, y: 10 }}
+   965→                      animate={{ opacity: 1, y: 0 }}
+   966→                      transition={{ delay: idx * 0.03 }}
+   967→                      className="break-inside-avoid group cursor-pointer relative rounded-xl overflow-hidden bg-zinc-900 border border-zinc-800 hover:border-zinc-700 transition-all"
+   968→                      onClick={() => openLightbox(item)}
+   969→                    >
+   970→                      <img
+   971→                        src={item.thumbUrl || item.url}
+   972→                        alt={item.altText || item.name}
+   973→                        className="w-full object-cover group-hover:scale-105 transition-transform duration-300"
+   974→                        style={{ aspectRatio: item.width && item.height ? `${item.width}/${item.height}` : '4/3' }}
+   975→                      />
+   976→                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+   977→                      <div className="absolute bottom-0 left-0 right-0 p-3 opacity-0 group-hover:opacity-100 transition-opacity">
+   978→                        <p className="text-xs font-medium text-white truncate">{item.originalName}</p>
+   979→                        <div className="flex items-center gap-2 mt-0.5">
+   980→                          {item.width && item.height && (
+   981→                            <span className="text-[10px] text-white/60">{item.width} × {item.height}</span>
+   982→                          )}
+   983→                          <span className="text-[10px] text-white/60">{formatSize(item.size)}</span>
+   984→                        </div>
+   985→                      </div>
+   986→                    </motion.div>
+   987→                  ))}
+   988→                </div>
+   989→              )}
+   990→            </>
+   991→          ) : (
+   992→            /* ===== Normal Mode: Grid/List ===== */
+   993→            <>
+   994→              {media.length === 0 ? (
+   995→                <div className="text-center py-16 text-zinc-500">
+   996→                  <FolderOpen className="h-12 w-12 mx-auto mb-4 opacity-30" />
+   997→                  <p className="text-lg font-medium">暂无媒体文件</p>
+   998→                  <p className="text-sm">点击"上传文件"或拖拽文件到上传区域</p>
+   999→                </div>
+  1000→              ) : viewMode === 'grid' ? (
+  1001→                <div className={`grid ${gridSizeClasses}`}>
+  1002→                  {filteredMedia.map((item, idx) => (
+  1003→                    <motion.div key={item.id} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.02 }}>
+  1004→                      <Card className={`bg-zinc-900 border-zinc-800 hover:border-zinc-700 transition-colors cursor-pointer group relative ${selectedIds.has(item.id) ? 'ring-2 ring-emerald-500 border-emerald-500/50' : ''}`}>
+  1005→                        {/* Selection checkbox */}
+  1006→                        <div
+  1007→                          className="absolute top-2 left-2 z-10"
+  1008→                          onClick={(e) => e.stopPropagation()}
+  1009→                        >
+  1010→                          <Checkbox
+  1011→                            checked={selectedIds.has(item.id)}
+  1012→                            onCheckedChange={() => toggleSelect(item.id)}
+  1013→                            className="border-zinc-600 data-[state=checked]:bg-emerald-600 data-[state=checked]:border-emerald-600 opacity-0 group-hover:opacity-100 transition-opacity [&[data-state=checked]]:opacity-100"
+  1014→                          />
+  1015→                        </div>
+  1016→                        <CardContent className="p-2" onClick={() => openDetailDialog(item)}>
+  1017→                          <div className="aspect-square rounded-lg bg-zinc-800 flex items-center justify-center overflow-hidden mb-2">
+  1018→                            {isImage(item.mimeType) ? (
+  1019→                              <img src={item.thumbUrl || item.url} alt={item.altText || item.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+  1020→                            ) : getFileIcon(item.mimeType)}
+  1021→                          </div>
+  1022→                          <p className="text-xs font-medium truncate">{item.originalName}</p>
+  1023→                          <div className="flex items-center gap-1 text-[10px] text-zinc-500">
+  1024→                            <span>{formatSize(item.size)}</span>
+  1025→                            {item.width && item.height && <span>· {item.width}×{item.height}</span>}
+  1026→                          </div>
+  1027→                          {/* Hover overlay with quick actions */}
+  1028→                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 rounded-lg">
+  1029→                            <button
+  1030→                              onClick={(e) => { e.stopPropagation(); copyUrl(item.url); }}
+  1031→                              className="p-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white transition-colors"
+  1032→                              title="复制链接"
+  1033→                            >
+  1034→                              <Copy className="h-3.5 w-3.5" />
+  1035→                            </button>
+  1036→                            {isImage(item.mimeType) && (
+  1037→                              <button
+  1038→                                onClick={(e) => { e.stopPropagation(); openLightbox(item); }}
+  1039→                                className="p-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white transition-colors"
+  1040→                                title="预览"
+  1041→                              >
+  1042→                                <ExternalLink className="h-3.5 w-3.5" />
+  1043→                              </button>
+  1044→                            )}
+  1045→                          </div>
+  1046→                        </CardContent>
+  1047→                      </Card>
+  1048→                    </motion.div>
+  1049→                  ))}
+  1050→                </div>
+  1051→              ) : (
+  1052→                <div className="space-y-2">
+  1053→                  {filteredMedia.map((item, idx) => (
+  1054→                    <Card key={item.id} className={`bg-zinc-900 border-zinc-800 hover:border-zinc-700 transition-colors ${selectedIds.has(item.id) ? 'ring-2 ring-emerald-500 border-emerald-500/50' : ''}`}>
+  1055→                      <CardContent className="p-3 flex items-center gap-3">
+  1056→                        <div onClick={(e) => e.stopPropagation()}>
+  1057→                          <Checkbox
+  1058→                            checked={selectedIds.has(item.id)}
+  1059→                            onCheckedChange={() => toggleSelect(item.id)}
+  1060→                            className="border-zinc-600 data-[state=checked]:bg-emerald-600 data-[state=checked]:border-emerald-600"
+  1061→                          />
+  1062→                        </div>
+  1063→                        <div
+  1064→                          className="w-12 h-12 rounded-lg bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0 cursor-pointer"
+  1065→                          onClick={() => openDetailDialog(item)}
+  1066→                        >
+  1067→                          {isImage(item.mimeType) ? (
+  1068→                            <img src={item.thumbUrl || item.url} alt="" className="w-full h-full object-cover" />
+  1069→                          ) : getFileIcon(item.mimeType)}
+  1070→                        </div>
+  1071→                        <div className="flex-1 min-w-0 cursor-pointer" onClick={() => openDetailDialog(item)}>
+  1072→                          <p className="text-sm font-medium truncate">{item.originalName}</p>
+  1073→                          <p className="text-xs text-zinc-500">{formatSize(item.size)} · {item.mimeType} · {new Date(item.createdAt).toLocaleDateString('zh-CN')}</p>
+  1074→                        </div>
+  1075→                        <div className="flex items-center gap-1 shrink-0">
+  1076→                          <Button variant="ghost" size="sm" onClick={() => copyUrl(item.url)} className="text-zinc-400 h-8 w-8 p-0"><Copy className="h-4 w-4" /></Button>
+  1077→                          <Button variant="ghost" size="sm" onClick={() => window.open(item.url, '_blank')} className="text-zinc-400 h-8 w-8 p-0"><ExternalLink className="h-4 w-4" /></Button>
+  1078→                          <Button variant="ghost" size="sm" onClick={() => deleteMedia(item.id)} className="text-zinc-400 hover:text-red-400 h-8 w-8 p-0"><Trash2 className="h-4 w-4" /></Button>
+  1079→                        </div>
+  1080→                      </CardContent>
+  1081→                    </Card>
+  1082→                  ))}
+  1083→                </div>
+  1084→              )}
+  1085→            </>
+  1086→          )}
+  1087→        </div>
+  1088→      </div>
+  1089→
+  1090→      {/* ===== Create Folder Dialog ===== */}
+  1091→      <Dialog open={showFolderDialog} onOpenChange={setShowFolderDialog}>
+  1092→        <DialogContent className="bg-zinc-900 border-zinc-800 text-white max-w-sm">
+  1093→          <DialogHeader>
+  1094→            <DialogTitle>新建文件夹</DialogTitle>
+  1095→          </DialogHeader>
+  1096→          <div className="space-y-4 py-2">
+  1097→            <div>
+  1098→              <label className="text-xs text-zinc-400 mb-1.5 block">文件夹名称</label>
+  1099→              <Input
+  1100→                value={newFolderName}
+  1101→                onChange={e => setNewFolderName(e.target.value)}
+  1102→                placeholder="输入文件夹名称"
+  1103→                className="bg-zinc-800 border-zinc-700 text-white"
+  1104→                onKeyDown={e => { if (e.key === 'Enter') createFolder(); }}
+  1105→              />
+  1106→            </div>
+  1107→            <div>
+  1108→              <label className="text-xs text-zinc-400 mb-1.5 block">父文件夹（可选）</label>
+  1109→              <Select value={newFolderParent} onValueChange={setNewFolderParent}>
+  1110→                <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white">
+  1111→                  <SelectValue placeholder="根目录" />
+  1112→                </SelectTrigger>
+  1113→                <SelectContent className="bg-zinc-800 border-zinc-700 text-white">
+  1114→                  <SelectItem value="">根目录</SelectItem>
+  1115→                  {flatFolders.map(f => (
+  1116→                    <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>
+  1117→                  ))}
+  1118→                </SelectContent>
+  1119→              </Select>
+  1120→            </div>
+  1121→          </div>
+  1122→          <DialogFooter>
+  1123→            <Button variant="ghost" onClick={() => setShowFolderDialog(false)} className="text-zinc-400">取消</Button>
+  1124→            <Button onClick={createFolder} className="bg-emerald-600 hover:bg-emerald-700 text-white">创建</Button>
+  1125→          </DialogFooter>
+  1126→        </DialogContent>
+  1127→      </Dialog>
+  1128→
+  1129→      {/* ===== Batch Delete Confirmation Dialog ===== */}
+  1130→      <AlertDialog open={showBatchDeleteDialog} onOpenChange={setShowBatchDeleteDialog}>
+  1131→        <AlertDialogContent className="bg-zinc-900 border-zinc-800 text-white">
+  1132→          <AlertDialogHeader>
+  1133→            <AlertDialogTitle>确认批量删除</AlertDialogTitle>
+  1134→            <AlertDialogDescription className="text-zinc-400">
+  1135→              确定要删除选中的 {selectedIds.size} 个文件吗？此操作不可撤销。
+  1136→            </AlertDialogDescription>
+  1137→          </AlertDialogHeader>
+  1138→          <AlertDialogFooter>
+  1139→            <AlertDialogCancel className="bg-zinc-800 border-zinc-700 text-white hover:bg-zinc-700">取消</AlertDialogCancel>
+  1140→            <AlertDialogAction onClick={batchDelete} className="bg-red-600 hover:bg-red-700 text-white">确认删除</AlertDialogAction>
+  1141→          </AlertDialogFooter>
+  1142→        </AlertDialogContent>
+  1143→      </AlertDialog>
+  1144→
+  1145→      {/* ===== Batch Move Dialog ===== */}
+  1146→      <Dialog open={showBatchMoveDialog} onOpenChange={setShowBatchMoveDialog}>
+  1147→        <DialogContent className="bg-zinc-900 border-zinc-800 text-white max-w-sm">
+  1148→          <DialogHeader>
+  1149→            <DialogTitle>移动到文件夹</DialogTitle>
+  1150→          </DialogHeader>
+  1151→          <div className="space-y-4 py-2">
+  1152→            <p className="text-sm text-zinc-400">将 {selectedIds.size} 个文件移动到：</p>
+  1153→            <Select value={batchMoveFolderId} onValueChange={setBatchMoveFolderId}>
+  1154→              <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white">
+  1155→                <SelectValue placeholder="选择目标文件夹" />
+  1156→              </SelectTrigger>
+  1157→              <SelectContent className="bg-zinc-800 border-zinc-700 text-white">
+  1158→                <SelectItem value="__root__">根目录（无文件夹）</SelectItem>
+  1159→                {flatFolders.map(f => (
+  1160→                  <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>
+  1161→                ))}
+  1162→              </SelectContent>
+  1163→            </Select>
+  1164→          </div>
+  1165→          <DialogFooter>
+  1166→            <Button variant="ghost" onClick={() => setShowBatchMoveDialog(false)} className="text-zinc-400">取消</Button>
+  1167→            <Button onClick={batchMove} disabled={!batchMoveFolderId} className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5">
+  1168→              <ArrowRight className="h-3.5 w-3.5" />移动
+  1169→            </Button>
+  1170→          </DialogFooter>
+  1171→        </DialogContent>
+  1172→      </Dialog>
+  1173→
+  1174→      {/* ===== Enhanced Media Detail Dialog (hidden in gallery mode) ===== */}
+  1175→      {!isGalleryMode && (
+  1176→      <Dialog open={!!selectedMedia} onOpenChange={(open) => { if (!open) setSelectedMedia(null); }}>
+  1177→        <DialogContent className="bg-zinc-900 border-zinc-800 text-white max-w-lg max-h-[90vh] overflow-y-auto">
+  1178→          {selectedMedia && (
+  1179→            <>
+  1180→              <DialogHeader>
+  1181→                <DialogTitle className="flex items-center justify-between">
+  1182→                  <span>文件详情</span>
+  1183→                  <Button variant="ghost" size="icon" onClick={() => setSelectedMedia(null)} className="h-8 w-8"><X className="h-4 w-4" /></Button>
+  1184→                </DialogTitle>
+  1185→              </DialogHeader>
+  1186→              <div className="space-y-5 pt-2">
+  1187→                {/* Image Preview */}
+  1188→                {isImage(selectedMedia.mimeType) && (
+  1189→                  <div className="rounded-lg overflow-hidden bg-zinc-800 max-h-64">
+  1190→                    <img src={selectedMedia.url} alt={selectedMedia.altText || ''} className="w-full h-full object-contain" />
+  1191→                  </div>
+  1192→                )}
+  1193→
+  1194→                {/* Basic Info */}
+  1195→                <div className="space-y-2 text-sm">
+  1196→                  <div className="flex justify-between"><span className="text-zinc-400">文件名</span><span className="text-right truncate ml-4 max-w-[250px]">{selectedMedia.originalName}</span></div>
+  1197→                  <div className="flex justify-between"><span className="text-zinc-400">类型</span><span>{selectedMedia.mimeType}</span></div>
+  1198→                  <div className="flex justify-between"><span className="text-zinc-400">大小</span><span>{formatSize(selectedMedia.size)}</span></div>
+  1199→                  {selectedMedia.width && selectedMedia.height && (
+  1200→                    <div className="flex justify-between"><span className="text-zinc-400">尺寸</span><span>{selectedMedia.width} × {selectedMedia.height} px</span></div>
+  1201→                  )}
+  1202→                  <div className="flex justify-between"><span className="text-zinc-400">上传时间</span><span>{new Date(selectedMedia.createdAt).toLocaleString('zh-CN')}</span></div>
+  1203→                  <div className="flex justify-between items-center">
+  1204→                    <span className="text-zinc-400">URL</span>
+  1205→                    <div className="flex items-center gap-1">
+  1206→                      <span className="text-xs text-emerald-400 truncate max-w-[200px]">{selectedMedia.url}</span>
+  1207→                      <Button variant="ghost" size="sm" onClick={() => copyUrl(selectedMedia.url)} className="h-6 w-6 p-0"><Copy className="h-3 w-3" /></Button>
+  1208→                    </div>
+  1209→                  </div>
+  1210→                </div>
+  1211→
+  1212→                <Separator className="bg-zinc-800" />
+  1213→
+  1214→                {/* Editable Fields */}
+  1215→                <div className="space-y-4">
+  1216→                  <div>
+  1217→                    <label className="text-xs text-zinc-400 mb-1.5 block">替代文本 (Alt Text)</label>
+  1218→                    <Input
+  1219→                      value={editAltText}
+  1220→                      onChange={e => setEditAltText(e.target.value)}
+  1221→                      placeholder="描述图片内容，有助于无障碍访问和SEO"
+  1222→                      className="bg-zinc-800 border-zinc-700 text-white text-sm"
+  1223→                    />
+  1224→                  </div>
+  1225→                  <div>
+  1226→                    <label className="text-xs text-zinc-400 mb-1.5 block">描述</label>
+  1227→                    <Textarea
+  1228→                      value={editDescription}
+  1229→                      onChange={e => setEditDescription(e.target.value)}
+  1230→                      placeholder="添加文件描述..."
+  1231→                      className="bg-zinc-800 border-zinc-700 text-white text-sm min-h-[80px] resize-none"
+  1232→                    />
+  1233→                  </div>
+  1234→                  <div>
+  1235→                    <label className="text-xs text-zinc-400 mb-1.5 block">所属文件夹</label>
+  1236→                    <Select value={editFolderId} onValueChange={setEditFolderId}>
+  1237→                      <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white text-sm">
+  1238→                        <SelectValue placeholder="选择文件夹" />
+  1239→                      </SelectTrigger>
+  1240→                      <SelectContent className="bg-zinc-800 border-zinc-700 text-white">
+  1241→                        <SelectItem value="__root__">根目录（无文件夹）</SelectItem>
+  1242→                        {flatFolders.map(f => (
+  1243→                          <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>
+  1244→                        ))}
+  1245→                      </SelectContent>
+  1246→                    </Select>
+  1247→                  </div>
+  1248→                </div>
+  1249→
+  1250→                {/* Reference Info */}
+  1251→                {getReferenceCount(selectedMedia) !== null && (
+  1252→                  <div className="flex items-center gap-2 text-xs text-zinc-500">
+  1253→                    <FileText className="h-3.5 w-3.5" />
+  1254→                    <span>被 {getReferenceCount(selectedMedia)} 篇文章引用</span>
+  1255→                  </div>
+  1256→                )}
+  1257→
+  1258→                {/* Action Buttons */}
+  1259→                <div className="flex gap-2 pt-2 flex-wrap">
+  1260→                  {isImage(selectedMedia.mimeType) && (
+  1261→                    <Button
+  1262→                      onClick={() => toast.info('图片裁剪/编辑功能即将上线')}
+  1263→                      className="gap-1.5 bg-zinc-800 hover:bg-zinc-700 text-white text-sm"
+  1264→                    >
+  1265→                      <Crop className="h-3.5 w-3.5" />裁剪编辑
+  1266→                    </Button>
+  1267→                  )}
+  1268→                  <Button
+  1269→                    onClick={saveDetailChanges}
+  1270→                    disabled={detailSaving}
+  1271→                    className="flex-1 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm"
+  1272→                  >
+  1273→                    {detailSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+  1274→                    保存修改
+  1275→                  </Button>
+  1276→                  <Button onClick={() => window.open(selectedMedia.url, '_blank')} className="gap-1.5 bg-zinc-800 hover:bg-zinc-700 text-white text-sm">
+  1277→                    <ExternalLink className="h-3.5 w-3.5" />查看原图
+  1278→                  </Button>
+  1279→                  <Button onClick={() => { deleteMedia(selectedMedia.id); }} variant="destructive" className="gap-1.5 text-sm">
+  1280→                    <Trash2 className="h-3.5 w-3.5" />删除
+  1281→                  </Button>
+  1282→                </div>
+  1283→              </div>
+  1284→            </>
+  1285→          )}
+  1286→        </DialogContent>
+  1287→      </Dialog>
+  1288→      )}
+  1289→      {/* ===== Gallery Lightbox ===== */}
+  1290→      <GalleryLightbox
+  1291→        images={galleryImages}
+  1292→        currentIndex={lightboxIndex}
+  1293→        isOpen={lightboxOpen}
+  1294→        onClose={() => setLightboxOpen(false)}
+  1295→        onIndexChange={setLightboxIndex}
+  1296→        onDelete={async (id: string) => {
+  1297→          try {
+  1298→            const res = await fetch(`/api/media/${id}`, { method: 'DELETE' });
+  1299→            if (res.ok) { toast.success('已删除'); fetchMedia(); fetchFolders(); }
+  1300→            else toast.error('删除失败');
+  1301→          } catch { toast.error('删除失败'); }
+  1302→        }}
+  1303→      />
+  1304→    </AdminLayoutInner>
+  1305→  );
+  1306→}
+  1307→
+  1308→// ========== Export with Suspense boundary for useSearchParams ==========
+  1309→
+  1310→export default function MediaPage() {
+  1311→  return (
+  1312→    <Suspense fallback={
+  1313→      <AdminLayoutInner activeItem="attachments">
+  1314→        <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
+  1315→          <div className="animate-spin w-10 h-10 border-2 border-emerald-500 border-t-transparent rounded-full" />
+  1316→        </div>
+  1317→      </AdminLayoutInner>
+  1318→    }>
+  1319→      <MediaPageInner />
+  1320→    </Suspense>
+  1321→  );
+  1322→}
+  1323→

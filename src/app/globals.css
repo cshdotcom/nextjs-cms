@@ -1147,3 +1147,114 @@ a.link-underline:hover::after {
 .tiptap [data-drag-handle]:active {
   cursor: grabbing;
 }
+
+/* ============================================================
+   Admin light-mode overrides
+   ------------------------------------------------------------
+   The admin UI is styled with hardcoded dark utility classes
+   (bg-zinc-950, text-white, border-zinc-800, ...). When the
+   theme toggle switches to light mode (html.light via
+   next-themes), these scoped overrides remap the most common
+   dark utilities to light equivalents so the admin shell
+   actually renders in light mode.
+
+   Scoping: `body:has(.admin-shell)` matches only pages rendered
+   inside the admin layout (the .admin-shell class is set on the
+   admin layout root). Portal content (dialogs, dropdowns,
+   sheets) is also covered because it lives in the same body.
+   The public site never renders .admin-shell and is unaffected.
+
+   Note: these rules are unlayered, so they win over Tailwind's
+   layered utilities without needing !important.
+   ============================================================ */
+
+html.light body:has(.admin-shell) {
+  background: #fafafa;
+  color: #18181b;
+  color-scheme: light;
+}
+
+/* --- Page & surface backgrounds --- */
+html.light body:has(.admin-shell) .bg-zinc-950 { background-color: #fafafa; }
+html.light body:has(.admin-shell) .bg-zinc-950\/80 { background-color: rgba(250, 250, 250, 0.8); }
+html.light body:has(.admin-shell) .bg-zinc-900 { background-color: #ffffff; }
+html.light body:has(.admin-shell) .bg-zinc-900\/80 { background-color: rgba(255, 255, 255, 0.8); }
+html.light body:has(.admin-shell) .bg-zinc-900\/50 { background-color: rgba(255, 255, 255, 0.5); }
+html.light body:has(.admin-shell) .bg-zinc-800 { background-color: #f4f4f5; }
+html.light body:has(.admin-shell) .bg-zinc-800\/60 { background-color: rgba(244, 244, 245, 0.6); }
+html.light body:has(.admin-shell) .bg-zinc-800\/50 { background-color: rgba(244, 244, 245, 0.5); }
+html.light body:has(.admin-shell) .bg-zinc-800\/40 { background-color: rgba(244, 244, 245, 0.4); }
+html.light body:has(.admin-shell) .bg-zinc-800\/30 { background-color: rgba(244, 244, 245, 0.3); }
+html.light body:has(.admin-shell) .bg-zinc-700 { background-color: #e4e4e7; }
+html.light body:has(.admin-shell) .bg-zinc-700\/50 { background-color: rgba(228, 228, 231, 0.5); }
+
+/* --- Text colors --- */
+html.light body:has(.admin-shell) .text-white { color: #18181b; }
+html.light body:has(.admin-shell) .text-zinc-100,
+html.light body:has(.admin-shell) .text-zinc-200 { color: #27272a; }
+html.light body:has(.admin-shell) .text-zinc-300 { color: #3f3f46; }
+html.light body:has(.admin-shell) .text-zinc-400 { color: #52525b; }
+html.light body:has(.admin-shell) .text-zinc-500 { color: #71717a; }
+html.light body:has(.admin-shell) .text-zinc-600 { color: #83838c; }
+html.light body:has(.admin-shell) .text-zinc-700 { color: #a1a1aa; }
+
+/* --- Borders & dividers --- */
+html.light body:has(.admin-shell) .border-zinc-900,
+html.light body:has(.admin-shell) .border-zinc-800,
+html.light body:has(.admin-shell) .border-zinc-700 { border-color: #e4e4e7; }
+html.light body:has(.admin-shell) .border-zinc-600 { border-color: #d4d4d8; }
+html.light body:has(.admin-shell) .divide-zinc-800 > :not(:last-child) { border-color: #e4e4e7; }
+
+/* --- Hover states --- */
+html.light body:has(.admin-shell) .hover\:bg-zinc-800:hover { background-color: #e4e4e7; }
+html.light body:has(.admin-shell) .hover\:bg-zinc-800\/70:hover { background-color: rgba(228, 228, 231, 0.7); }
+html.light body:has(.admin-shell) .hover\:bg-zinc-800\/60:hover { background-color: rgba(228, 228, 231, 0.6); }
+html.light body:has(.admin-shell) .hover\:bg-zinc-800\/50:hover { background-color: rgba(228, 228, 231, 0.5); }
+html.light body:has(.admin-shell) .hover\:bg-zinc-800\/30:hover { background-color: rgba(228, 228, 231, 0.3); }
+html.light body:has(.admin-shell) .hover\:bg-zinc-700:hover { background-color: #d4d4d8; }
+html.light body:has(.admin-shell) .hover\:bg-zinc-700\/50:hover { background-color: rgba(212, 212, 216, 0.5); }
+html.light body:has(.admin-shell) .hover\:bg-zinc-600:hover { background-color: #a1a1aa; }
+html.light body:has(.admin-shell) .hover\:text-white:hover { color: #18181b; }
+html.light body:has(.admin-shell) .hover\:text-zinc-200:hover { color: #27272a; }
+html.light body:has(.admin-shell) .hover\:text-zinc-300:hover { color: #3f3f46; }
+html.light body:has(.admin-shell) .hover\:text-zinc-400:hover { color: #52525b; }
+
+/* --- Placeholders & shadows --- */
+html.light body:has(.admin-shell) .placeholder-zinc-600::placeholder,
+html.light body:has(.admin-shell) .placeholder-zinc-500::placeholder { color: #a1a1aa; }
+html.light body:has(.admin-shell) .shadow-black\/20 { --tw-shadow-color: rgba(0, 0, 0, 0.08); }
+
+/* ============================================================
+   [Task 2-d] Site theme CSS variable consumption
+   The active theme injects --primary-color / --accent-color /
+   --font-heading / --font-body / --content-width / --border-radius
+   at :root (see src/app/(site)/layout.tsx). These rules make the
+   theme actually visible on the site.
+   ============================================================ */
+
+.site-theme-root {
+  font-family: var(--font-body, inherit);
+  --radius: var(--border-radius, var(--radius));
+}
+
+.site-theme-root h1,
+.site-theme-root h2,
+.site-theme-root h3,
+.site-theme-root h4,
+.site-theme-root h5,
+.site-theme-root h6 {
+  font-family: var(--font-heading, inherit);
+}
+
+/* Article / page content containers respect the theme content width */
+.site-theme-root .article-container,
+.site-theme-root [data-content-width] {
+  max-width: var(--content-width, 72rem);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Theme accent color for decorative borders/links inside site content */
+.site-theme-root .site-accent-text {
+  color: var(--accent-color, var(--primary-color, inherit));
+}

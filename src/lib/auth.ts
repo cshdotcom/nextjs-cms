@@ -93,9 +93,18 @@ export function createAuthOptions(rememberMe = false): NextAuthOptions {
             throw new Error(`登录尝试次数过多，请${remainingMin}分钟后重试`);
           }
 
-          const admin = await db.admin.findUnique({
-            where: { username: credentials.username },
+          // Look up by username first; if not found and the identifier looks
+          // like an email address, fall back to an email lookup so users can
+          // log in with either their username or their registered email.
+          const identifier = credentials.username;
+          let admin = await db.admin.findUnique({
+            where: { username: identifier },
           });
+          if (!admin && identifier.includes('@')) {
+            admin = await db.admin.findFirst({
+              where: { email: identifier },
+            });
+          }
 
           if (!admin) {
             recordFailedAttempt(credentials.username);

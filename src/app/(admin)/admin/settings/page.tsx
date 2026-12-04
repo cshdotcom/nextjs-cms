@@ -44,6 +44,21 @@ export default function AdminSettingsPage() {
   const router = useRouter();
   const isAdmin = (session?.user as { role?: string })?.role === 'superadmin';
 
+  // Active settings tab, synced with the ?tab= URL param so deep links like
+  // /admin/settings?tab=security land on the right tab.
+  const SETTINGS_TABS = ['profile', 'password', 'general', 'appearance', 'advanced', 'security', 'admins', 'waf', 'email', 'ai', 'announcements'];
+  const [activeTab, setActiveTab] = useState('profile');
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t && SETTINGS_TABS.includes(t)) setActiveTab(t);
+  }, []);
+  const handleTabChange = (value: string) => {
+    setActiveTab(value);
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', value);
+    window.history.replaceState(null, '', url);
+  };
+
   // Profile state
   const [profile, setProfile] = useState({ name: '', username: '' });
   const [profileLoading, setProfileLoading] = useState(false);
@@ -102,6 +117,7 @@ export default function AdminSettingsPage() {
   // Demo mode state
   const [demoMode, setDemoMode] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
+  const [demoCleaning, setDemoCleaning] = useState(false);
   const [demoAdminInfo, setDemoAdminInfo] = useState<{ id: string; username: string; name: string; role: string } | null>(null);
 
   // 2FA setup state
@@ -393,6 +409,27 @@ export default function AdminSettingsPage() {
     }
   };
 
+  const cleanupDemo = async () => {
+    if (!isAdmin) {
+      toast.error('仅超级管理员可清理演示数据');
+      return;
+    }
+    setDemoCleaning(true);
+    try {
+      const res = await fetch('/api/demo/cleanup', { method: 'POST' });
+      const data = await res.json().catch(() => null);
+      if (res.ok) {
+        toast.success(data?.deletedCount > 0 ? `清理完成，已删除 ${data.deletedCount} 条演示数据` : (data?.message || '清理完成'));
+      } else {
+        toast.error(data?.error || '清理失败');
+      }
+    } catch {
+      toast.error('清理失败，请重试');
+    } finally {
+      setDemoCleaning(false);
+    }
+  };
+
   const saveWafSettings = async () => {
     if (!wafSettings) return;
     setWafSaving(true);
@@ -538,7 +575,7 @@ export default function AdminSettingsPage() {
 
       {/* Settings content */}
       <div className="p-4 md:p-8">
-        <Tabs defaultValue="profile" className="max-w-4xl">
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="max-w-4xl">
           <TabsList className="bg-zinc-900 border border-zinc-800 mb-6 flex flex-wrap h-auto gap-1 p-1">
             <TabsTrigger value="profile" className="gap-1.5 data-[state=active]:bg-emerald-500/10 data-[state=active]:text-emerald-400 text-xs md:text-sm">
               <User className="h-3.5 w-3.5" />
@@ -1450,6 +1487,26 @@ export default function AdminSettingsPage() {
                                 </div>
                               </div>
                               <p className="text-xs text-zinc-500 mt-2">此账号权限受限，仅可创建和编辑内容，无法管理设置和用户</p>
+                            </div>
+                            <div className="flex items-center justify-between gap-4 p-4 rounded-lg bg-zinc-800/40 border border-zinc-800">
+                              <div>
+                                <p className="text-sm font-medium text-zinc-200">演示数据清理</p>
+                                <p className="text-xs text-zinc-500 mt-1">系统每6小时自动清理一次超过24小时的演示数据，也可立即手动清理并重置演示账号资料</p>
+                              </div>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={cleanupDemo}
+                                disabled={demoCleaning || demoLoading}
+                                className="shrink-0 gap-2 border-zinc-700 text-zinc-200 hover:bg-zinc-800 hover:text-white"
+                              >
+                                {demoCleaning ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-4 w-4" />
+                                )}
+                                立即清理演示数据
+                              </Button>
                             </div>
                           </motion.div>
                         )}

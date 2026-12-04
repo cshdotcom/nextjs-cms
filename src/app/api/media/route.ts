@@ -150,8 +150,11 @@ export async function POST(request: Request) {
       }
     }
 
-    // Handle single media upload (FormData) - redirect to upload route
-    return NextResponse.json({ error: '请使用 /api/media/upload 上传文件' }, { status: 400 });
+    // Handle single media upload (FormData) - forward to the dedicated upload route
+    return NextResponse.json(
+      { error: '请使用 POST /api/media/upload 上传文件（multipart/form-data，字段名 file）' },
+      { status: 400 }
+    );
   } catch (error) {
     console.error('Failed to process media request:', error);
     return NextResponse.json({ error: '操作失败' }, { status: 500 });

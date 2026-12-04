@@ -55,6 +55,8 @@ export default function ArticlesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [authorFilter, setAuthorFilter] = useState<string>('all');
+  const [authors, setAuthors] = useState<{ id: string; name: string | null; username: string }[]>([]);
   const [sortBy, setSortBy] = useState<string>('newest');
   const [showNewArticle, setShowNewArticle] = useState(false);
   const [newArticle, setNewArticle] = useState({ title: '', slug: '', categoryId: '' });
@@ -77,7 +79,8 @@ export default function ArticlesPage() {
     if (status !== 'authenticated') return;
     fetchArticles();
     fetchCategories();
-  }, [status, searchQuery, statusFilter, categoryFilter, sortBy]);
+    fetchAuthors();
+  }, [status, searchQuery, statusFilter, categoryFilter, authorFilter, sortBy]);
 
   const fetchArticles = async () => {
     try {
@@ -85,6 +88,7 @@ export default function ArticlesPage() {
       if (searchQuery) params.set('search', searchQuery);
       if (statusFilter !== 'all') params.set('status', statusFilter);
       if (categoryFilter !== 'all') params.set('categoryId', categoryFilter);
+      if (authorFilter !== 'all') params.set('authorId', authorFilter);
       if (sortBy) params.set('sort', sortBy === 'newest' ? 'createdAt' : sortBy === 'oldest' ? 'createdAt' : 'views');
       if (sortBy === 'oldest') params.set('order', 'asc');
       if (dateFrom) params.set('dateFrom', dateFrom);
@@ -107,6 +111,13 @@ export default function ArticlesPage() {
     try {
       const res = await fetch('/api/categories');
       if (res.ok) setCategories(await res.json());
+    } catch {}
+  };
+
+  const fetchAuthors = async () => {
+    try {
+      const res = await fetch('/api/admin');
+      if (res.ok) setAuthors(await res.json());
     } catch {}
   };
 
@@ -274,10 +285,11 @@ export default function ArticlesPage() {
     setSearchQuery('');
     setStatusFilter('all');
     setCategoryFilter('all');
+    setAuthorFilter('all');
     setSortBy('newest');
   };
 
-  const hasActiveFilters = alphaFilter || dateFrom || dateTo || searchQuery || statusFilter !== 'all' || categoryFilter !== 'all';
+  const hasActiveFilters = alphaFilter || dateFrom || dateTo || searchQuery || statusFilter !== 'all' || categoryFilter !== 'all' || authorFilter !== 'all';
 
   if (status === 'loading' || loading) {
     return (
@@ -368,6 +380,10 @@ export default function ArticlesPage() {
           <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} className="rounded-md bg-zinc-900 border border-zinc-800 text-white px-3 py-2 text-sm">
             <option value="all">全部分类</option>
             {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <select value={authorFilter} onChange={e => setAuthorFilter(e.target.value)} className="rounded-md bg-zinc-900 border border-zinc-800 text-white px-3 py-2 text-sm">
+            <option value="all">全部作者</option>
+            {authors.map(a => <option key={a.id} value={a.id}>{a.name || a.username}</option>)}
           </select>
           <select value={sortBy} onChange={e => setSortBy(e.target.value)} className="rounded-md bg-zinc-900 border border-zinc-800 text-white px-3 py-2 text-sm">
             <option value="newest">最新发布</option>

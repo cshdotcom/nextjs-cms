@@ -30,9 +30,21 @@ import { CodePreviewBlockRender } from './code-preview-block';
 import { EmbedBlockRender } from './embed-block';
 import { RatingBlockRender } from './rating-block';
 import { StepsBlockRender } from './steps-block';
+import { TableBlockRender } from './table-block';
+import { VideoBlockRender } from './video-block';
+import { QuoteBlockRender } from './quote-block';
+import { ColumnsBlockRender } from './columns-block';
+import { ButtonBlockRender } from './button-block';
+import { HeadingBlockRender } from './heading-block';
+import { ListBlockRender } from './list-block';
+import { CodeBlockRender } from './code-block';
+import { MathBlockRender } from './math-block';
+import { CardBlockRender } from './card-block';
+import { ChartsBlockRender } from './charts-block';
 import React from 'react';
 
-type AnyComponent = React.ComponentType<{ content: Record<string, unknown> }>;
+// Content shape is narrowed by each renderer individually
+type AnyComponent = React.ComponentType<{ content: any }>;
 
 export const blockRenderers: Record<BlockType, AnyComponent> = {
   hero: HeroBlockRender,
@@ -64,6 +76,17 @@ export const blockRenderers: Record<BlockType, AnyComponent> = {
   embed: EmbedBlockRender,
   rating: RatingBlockRender,
   steps: StepsBlockRender,
+  table: TableBlockRender,
+  video: VideoBlockRender,
+  quote: QuoteBlockRender,
+  columns: ColumnsBlockRender,
+  button: ButtonBlockRender,
+  heading: HeadingBlockRender,
+  list: ListBlockRender,
+  code: CodeBlockRender,
+  math: MathBlockRender,
+  card: CardBlockRender,
+  charts: ChartsBlockRender,
 };
 
 export function renderBlock(block: BlockData) {

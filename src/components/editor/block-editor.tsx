@@ -13,6 +13,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Trash2, Settings, Search, FileText } from 'lucide-react';
 import { useState, useCallback } from 'react';
 import { MarkdownEditorPanel } from './markdown-editor';
+import {
+  TableEditor, VideoEditor, QuoteEditor, ColumnsEditor, ButtonBlockEditor,
+  HeadingEditor, ListEditor, CodeBlockEditor, MathEditor, CardEditor, ChartsEditor,
+} from './content-block-editors';
 
 function HeroEditor({ blockId, content }: { blockId: string; content: HeroContent }) {
   const updateBlock = useAppStore((s) => s.updateBlock);
@@ -714,6 +718,17 @@ export function BlockEditorPanel() {
       case 'counter': return <CounterEditor blockId={selectedBlock.id} content={content} />;
       case 'cta_video': return <CTAVideoEditor blockId={selectedBlock.id} content={content} />;
       case 'newsletter': return <NewsletterEditor blockId={selectedBlock.id} content={content} />;
+      case 'table': return <TableEditor blockId={selectedBlock.id} content={content} />;
+      case 'video': return <VideoEditor blockId={selectedBlock.id} content={content} />;
+      case 'quote': return <QuoteEditor blockId={selectedBlock.id} content={content} />;
+      case 'columns': return <ColumnsEditor blockId={selectedBlock.id} content={content} />;
+      case 'button': return <ButtonBlockEditor blockId={selectedBlock.id} content={content} />;
+      case 'heading': return <HeadingEditor blockId={selectedBlock.id} content={content} />;
+      case 'list': return <ListEditor blockId={selectedBlock.id} content={content} />;
+      case 'code': return <CodeBlockEditor blockId={selectedBlock.id} content={content} />;
+      case 'math': return <MathEditor blockId={selectedBlock.id} content={content} />;
+      case 'card': return <CardEditor blockId={selectedBlock.id} content={content} />;
+      case 'charts': return <ChartsEditor blockId={selectedBlock.id} content={content} />;
       default: return <div className="text-muted-foreground text-sm">暂无编辑器</div>;
     }
   };

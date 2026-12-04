@@ -3,10 +3,13 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 
-// GET - List all friend links
+// GET - List friend links (public visitors only see visible links; admin sessions see all)
 export async function GET() {
   try {
+    const session = await getServerSession(authOptions);
+
     const links = await db.friendLink.findMany({
+      where: session?.user ? {} : { visible: true },
       orderBy: { sortOrder: 'asc' },
     });
     return NextResponse.json(links);

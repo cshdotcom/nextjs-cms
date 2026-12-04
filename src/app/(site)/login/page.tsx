@@ -107,6 +107,27 @@ function UserLoginContent() {
 
     try {
       const callbackUrl = searchParams.get('callbackUrl') || '/user';
+
+      // Pre-check credentials so we can show meaningful Chinese error
+      // messages (NextAuth v4 collapses credentials errors client-side).
+      // If the check endpoint itself is unreachable, fall through to signIn.
+      try {
+        const check = await fetch('/api/auth/check-credentials', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        if (check.ok) {
+          const data = await check.json();
+          if (!data.ok) {
+            setError(data.error || '用户名或密码错误');
+            return;
+          }
+        }
+      } catch {
+        // Fall through to signIn as a fallback
+      }
+
       const result = await signIn('credentials', {
         username,
         password,

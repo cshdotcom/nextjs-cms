@@ -1,0 +1,748 @@
+     1→     1→'use client';
+     2→     2→
+     3→     3→import { useAppStore } from '@/lib/store';
+     4→     4→import type { BlockType, HeroContent, FeaturesContent, StatsContent, CTAContent, GalleryContent, TestimonialsContent, FAQContent, MarkdownContent, HTMLContent, SpacerContent, DividerContent, PricingContent, TimelineContent, TeamContent, ContactFormContent, MapEmbedContent, CounterContent, CTAVideoContent, NewsletterContent } from '@/types';
+     5→     5→import { BLOCK_LABELS } from '@/types';
+     6→     6→import { Input } from '@/components/ui/input';
+     7→     7→import { Textarea } from '@/components/ui/textarea';
+     8→     8→import { Label } from '@/components/ui/label';
+     9→     9→import { Button } from '@/components/ui/button';
+    10→    10→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+    11→    11→import { ScrollArea } from '@/components/ui/scroll-area';
+    12→    12→import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+    13→    13→import { Trash2, Settings, Search, FileText } from 'lucide-react';
+    14→    14→import { useState, useCallback } from 'react';
+    15→    15→import { MarkdownEditorPanel } from './markdown-editor';
+    16→    16→
+    17→    17→function HeroEditor({ blockId, content }: { blockId: string; content: HeroContent }) {
+    18→    18→  const updateBlock = useAppStore((s) => s.updateBlock);
+    19→    19→  const update = (patch: Partial<HeroContent>) => {
+    20→    20→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+    21→    21→  };
+    22→    22→  return (
+    23→    23→    <div className="space-y-4">
+    24→    24→      <div><Label>标题</Label><Input value={content.title} onChange={(e) => update({ title: e.target.value })} /></div>
+    25→    25→      <div><Label>副标题</Label><Textarea value={content.subtitle} onChange={(e) => update({ subtitle: e.target.value })} rows={3} /></div>
+    26→    26→      <div className="grid grid-cols-2 gap-3">
+    27→    27→        <div><Label>按钮文字</Label><Input value={content.buttonText} onChange={(e) => update({ buttonText: e.target.value })} /></div>
+    28→    28→        <div><Label>按钮链接</Label><Input value={content.buttonUrl} onChange={(e) => update({ buttonUrl: e.target.value })} /></div>
+    29→    29→      </div>
+    30→    30→      <div className="grid grid-cols-2 gap-3">
+    31→    31→        <div><Label>次要按钮文字</Label><Input value={content.secondaryButtonText || ''} onChange={(e) => update({ secondaryButtonText: e.target.value })} /></div>
+    32→    32→        <div><Label>次要按钮链接</Label><Input value={content.secondaryButtonUrl || ''} onChange={(e) => update({ secondaryButtonUrl: e.target.value })} /></div>
+    33→    33→      </div>
+    34→    34→      <div className="grid grid-cols-2 gap-3">
+    35→    35→        <div><Label>背景样式</Label>
+    36→    36→          <Select value={content.backgroundStyle} onValueChange={(v) => update({ backgroundStyle: v as HeroContent['backgroundStyle'] })}>
+    37→    37→            <SelectTrigger><SelectValue /></SelectTrigger>
+    38→    38→            <SelectContent>
+    39→    39→              <SelectItem value="gradient1">翡翠渐变</SelectItem>
+    40→    40→              <SelectItem value="gradient2">紫罗兰渐变</SelectItem>
+    41→    41→              <SelectItem value="gradient3">暖阳渐变</SelectItem>
+    42→    42→              <SelectItem value="gradient4">深色渐变</SelectItem>
+    43→    43→            </SelectContent>
+    44→    44→          </Select>
+    45→    45→        </div>
+    46→    46→        <div><Label>对齐方式</Label>
+    47→    47→          <Select value={content.alignment} onValueChange={(v) => update({ alignment: v as HeroContent['alignment'] })}>
+    48→    48→            <SelectTrigger><SelectValue /></SelectTrigger>
+    49→    49→            <SelectContent>
+    50→    50→              <SelectItem value="center">居中</SelectItem>
+    51→    51→              <SelectItem value="left">左对齐</SelectItem>
+    52→    52→            </SelectContent>
+    53→    53→          </Select>
+    54→    54→        </div>
+    55→    55→      </div>
+    56→    56→    </div>
+    57→    57→  );
+    58→    58→}
+    59→    59→
+    60→    60→function FeaturesEditor({ blockId, content }: { blockId: string; content: FeaturesContent }) {
+    61→    61→  const updateBlock = useAppStore((s) => s.updateBlock);
+    62→    62→  const update = (patch: Partial<FeaturesContent>) => {
+    63→    63→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+    64→    64→  };
+    65→    65→  const updateFeature = (idx: number, patch: Partial<FeaturesContent['features'][0]>) => {
+    66→    66→    const features = [...content.features];
+    67→    67→    features[idx] = { ...features[idx], ...patch };
+    68→    68→    update({ features });
+    69→    69→  };
+    70→    70→  const addFeature = () => {
+    71→    71→    update({ features: [...content.features, { icon: 'Zap', title: '新功能', description: '功能描述' }] });
+    72→    72→  };
+    73→    73→  const removeFeature = (idx: number) => {
+    74→    74→    update({ features: content.features.filter((_, i) => i !== idx) });
+    75→    75→  };
+    76→    76→  return (
+    77→    77→    <div className="space-y-4">
+    78→    78→      <div><Label>标题</Label><Input value={content.title} onChange={(e) => update({ title: e.target.value })} /></div>
+    79→    79→      <div><Label>副标题</Label><Input value={content.subtitle || ''} onChange={(e) => update({ subtitle: e.target.value })} /></div>
+    80→    80→      <div><Label>列数</Label>
+    81→    81→        <Select value={String(content.columns)} onValueChange={(v) => update({ columns: Number(v) as 2 | 3 | 4 })}>
+    82→    82→          <SelectTrigger><SelectValue /></SelectTrigger>
+    83→    83→          <SelectContent>
+    84→    84→            <SelectItem value="2">2列</SelectItem>
+    85→    85→            <SelectItem value="3">3列</SelectItem>
+    86→    86→            <SelectItem value="4">4列</SelectItem>
+    87→    87→          </SelectContent>
+    88→    88→        </Select>
+    89→    89→      </div>
+    90→    90→      <div className="space-y-3">
+    91→    91→        <div className="flex items-center justify-between"><Label>功能项</Label><Button variant="outline" size="sm" onClick={addFeature}>添加</Button></div>
+    92→    92→        {content.features?.map((f, idx) => (
+    93→    93→          <div key={idx} className="p-3 rounded-lg border space-y-2 bg-muted/30">
+    94→    94→            <div className="flex items-center justify-between">
+    95→    95→              <span className="text-xs font-medium">功能 {idx + 1}</span>
+    96→    96→              <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeFeature(idx)}><Trash2 className="h-3 w-3" /></Button>
+    97→    97→            </div>
+    98→    98→            <div className="grid grid-cols-2 gap-2">
+    99→    99→              <div><Label className="text-xs">图标</Label><Input value={f.icon} onChange={(e) => updateFeature(idx, { icon: e.target.value })} className="h-8 text-sm" /></div>
+   100→   100→              <div><Label className="text-xs">标题</Label><Input value={f.title} onChange={(e) => updateFeature(idx, { title: e.target.value })} className="h-8 text-sm" /></div>
+   101→   101→            </div>
+   102→   102→            <div><Label className="text-xs">描述</Label><Input value={f.description} onChange={(e) => updateFeature(idx, { description: e.target.value })} className="h-8 text-sm" /></div>
+   103→   103→          </div>
+   104→   104→        ))}
+   105→   105→      </div>
+   106→   106→    </div>
+   107→   107→  );
+   108→   108→}
+   109→   109→
+   110→   110→function StatsEditor({ blockId, content }: { blockId: string; content: StatsContent }) {
+   111→   111→  const updateBlock = useAppStore((s) => s.updateBlock);
+   112→   112→  const update = (patch: Partial<StatsContent>) => {
+   113→   113→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+   114→   114→  };
+   115→   115→  const updateStat = (idx: number, patch: Partial<StatsContent['stats'][0]>) => {
+   116→   116→    const stats = [...content.stats];
+   117→   117→    stats[idx] = { ...stats[idx], ...patch };
+   118→   118→    update({ stats });
+   119→   119→  };
+   120→   120→  const addStat = () => {
+   121→   121→    update({ stats: [...content.stats, { value: '0', label: '标签', suffix: '' }] });
+   122→   122→  };
+   123→   123→  const removeStat = (idx: number) => {
+   124→   124→    update({ stats: content.stats.filter((_, i) => i !== idx) });
+   125→   125→  };
+   126→   126→  return (
+   127→   127→    <div className="space-y-4">
+   128→   128→      <div><Label>标题</Label><Input value={content.title || ''} onChange={(e) => update({ title: e.target.value })} /></div>
+   129→   129→      <div><Label>背景样式</Label>
+   130→   130→        <Select value={content.backgroundStyle} onValueChange={(v) => update({ backgroundStyle: v as StatsContent['backgroundStyle'] })}>
+   131→   131→          <SelectTrigger><SelectValue /></SelectTrigger>
+   132→   132→          <SelectContent>
+   133→   133→            <SelectItem value="default">默认</SelectItem>
+   134→   134→            <SelectItem value="dark">深色</SelectItem>
+   135→   135→            <SelectItem value="gradient">渐变</SelectItem>
+   136→   136→          </SelectContent>
+   137→   137→        </Select>
+   138→   138→      </div>
+   139→   139→      {content.stats?.map((s, idx) => (
+   140→   140→        <div key={idx} className="p-3 rounded-lg border space-y-2 bg-muted/30">
+   141→   141→          <div className="flex items-center justify-between">
+   142→   142→            <span className="text-xs font-medium">统计 {idx + 1}</span>
+   143→   143→            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeStat(idx)}><Trash2 className="h-3 w-3" /></Button>
+   144→   144→          </div>
+   145→   145→          <div className="grid grid-cols-3 gap-2">
+   146→   146→            <div><Label className="text-xs">数值</Label><Input value={s.value} onChange={(e) => updateStat(idx, { value: e.target.value })} className="h-8 text-sm" /></div>
+   147→   147→            <div><Label className="text-xs">标签</Label><Input value={s.label} onChange={(e) => updateStat(idx, { label: e.target.value })} className="h-8 text-sm" /></div>
+   148→   148→            <div><Label className="text-xs">后缀</Label><Input value={s.suffix || ''} onChange={(e) => updateStat(idx, { suffix: e.target.value })} className="h-8 text-sm" /></div>
+   149→   149→          </div>
+   150→   150→        </div>
+   151→   151→      ))}
+   152→   152→      <Button variant="outline" size="sm" onClick={addStat} className="w-full">添加统计项</Button>
+   153→   153→    </div>
+   154→   154→  );
+   155→   155→}
+   156→   156→
+   157→   157→function CTAEditor({ blockId, content }: { blockId: string; content: CTAContent }) {
+   158→   158→  const updateBlock = useAppStore((s) => s.updateBlock);
+   159→   159→  const update = (patch: Partial<CTAContent>) => {
+   160→   160→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+   161→   161→  };
+   162→   162→  return (
+   163→   163→    <div className="space-y-4">
+   164→   164→      <div><Label>标题</Label><Input value={content.title} onChange={(e) => update({ title: e.target.value })} /></div>
+   165→   165→      <div><Label>副标题</Label><Input value={content.subtitle || ''} onChange={(e) => update({ subtitle: e.target.value })} /></div>
+   166→   166→      <div className="grid grid-cols-2 gap-3">
+   167→   167→        <div><Label>按钮文字</Label><Input value={content.buttonText} onChange={(e) => update({ buttonText: e.target.value })} /></div>
+   168→   168→        <div><Label>按钮链接</Label><Input value={content.buttonUrl} onChange={(e) => update({ buttonUrl: e.target.value })} /></div>
+   169→   169→      </div>
+   170→   170→      <div><Label>背景样式</Label>
+   171→   171→        <Select value={content.backgroundStyle} onValueChange={(v) => update({ backgroundStyle: v as CTAContent['backgroundStyle'] })}>
+   172→   172→          <SelectTrigger><SelectValue /></SelectTrigger>
+   173→   173→          <SelectContent>
+   174→   174→            <SelectItem value="gradient">渐变</SelectItem>
+   175→   175→            <SelectItem value="dark">深色</SelectItem>
+   176→   176→            <SelectItem value="light">浅色</SelectItem>
+   177→   177→          </SelectContent>
+   178→   178→        </Select>
+   179→   179→      </div>
+   180→   180→    </div>
+   181→   181→  );
+   182→   182→}
+   183→   183→
+   184→   184→function HTMLEditorPanel({ blockId, content }: { blockId: string; content: HTMLContent }) {
+   185→   185→  const updateBlock = useAppStore((s) => s.updateBlock);
+   186→   186→  const [tab, setTab] = useState('edit');
+   187→   187→  return (
+   188→   188→    <div className="space-y-3">
+   189→   189→      <Tabs value={tab} onValueChange={setTab}>
+   190→   190→        <TabsList className="w-full">
+   191→   191→          <TabsTrigger value="edit" className="flex-1">代码</TabsTrigger>
+   192→   192→          <TabsTrigger value="preview" className="flex-1">预览</TabsTrigger>
+   193→   193→        </TabsList>
+   194→   194→        <TabsContent value="edit">
+   195→   195→          <Textarea
+   196→   196→            value={content.content}
+   197→   197→            onChange={(e) => updateBlock(blockId, JSON.stringify({ content: e.target.value }))}
+   198→   198→            rows={16}
+   199→   199→            className="font-mono text-sm"
+   200→   200→            placeholder="在此输入 HTML 代码..."
+   201→   201→          />
+   202→   202→        </TabsContent>
+   203→   203→        <TabsContent value="preview">
+   204→   204→          <div
+   205→   205→            className="p-4 border rounded-lg bg-muted/20 min-h-[300px]"
+   206→   206→            dangerouslySetInnerHTML={{ __html: content.content }}
+   207→   207→          />
+   208→   208→        </TabsContent>
+   209→   209→      </Tabs>
+   210→   210→    </div>
+   211→   211→  );
+   212→   212→}
+   213→   213→
+   214→   214→function SpacerEditor({ blockId, content }: { blockId: string; content: SpacerContent }) {
+   215→   215→  const updateBlock = useAppStore((s) => s.updateBlock);
+   216→   216→  return (
+   217→   217→    <div><Label>高度 (px)</Label><Input type="number" value={content.height} onChange={(e) => updateBlock(blockId, JSON.stringify({ height: Number(e.target.value) }))} /></div>
+   218→   218→  );
+   219→   219→}
+   220→   220→
+   221→   221→function DividerEditor({ blockId, content }: { blockId: string; content: DividerContent }) {
+   222→   222→  const updateBlock = useAppStore((s) => s.updateBlock);
+   223→   223→  return (
+   224→   224→    <div className="space-y-3">
+   225→   225→      <div><Label>样式</Label>
+   226→   226→        <Select value={content.style} onValueChange={(v) => updateBlock(blockId, JSON.stringify({ ...content, style: v as DividerContent['style'] }))}>
+   227→   227→          <SelectTrigger><SelectValue /></SelectTrigger>
+   228→   228→          <SelectContent>
+   229→   229→            <SelectItem value="solid">实线</SelectItem>
+   230→   230→            <SelectItem value="dashed">虚线</SelectItem>
+   231→   231→            <SelectItem value="dotted">点线</SelectItem>
+   232→   232→            <SelectItem value="gradient">渐变</SelectItem>
+   233→   233→          </SelectContent>
+   234→   234→        </Select>
+   235→   235→      </div>
+   236→   236→      <div><Label>宽度</Label>
+   237→   237→        <Select value={content.width} onValueChange={(v) => updateBlock(blockId, JSON.stringify({ ...content, width: v as DividerContent['width'] }))}>
+   238→   238→          <SelectTrigger><SelectValue /></SelectTrigger>
+   239→   239→          <SelectContent>
+   240→   240→            <SelectItem value="full">全宽</SelectItem>
+   241→   241→            <SelectItem value="centered">居中</SelectItem>
+   242→   242→          </SelectContent>
+   243→   243→        </Select>
+   244→   244→      </div>
+   245→   245→    </div>
+   246→   246→  );
+   247→   247→}
+   248→   248→
+   249→   249→function TestimonialsEditor({ blockId, content }: { blockId: string; content: TestimonialsContent }) {
+   250→   250→  const updateBlock = useAppStore((s) => s.updateBlock);
+   251→   251→  const update = (patch: Partial<TestimonialsContent>) => {
+   252→   252→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+   253→   253→  };
+   254→   254→  const updateItem = (idx: number, patch: Partial<TestimonialsContent['testimonials'][0]>) => {
+   255→   255→    const testimonials = [...content.testimonials];
+   256→   256→    testimonials[idx] = { ...testimonials[idx], ...patch };
+   257→   257→    update({ testimonials });
+   258→   258→  };
+   259→   259→  const removeItem = (idx: number) => {
+   260→   260→    update({ testimonials: content.testimonials.filter((_, i) => i !== idx) });
+   261→   261→  };
+   262→   262→  return (
+   263→   263→    <div className="space-y-4">
+   264→   264→      <div><Label>标题</Label><Input value={content.title} onChange={(e) => update({ title: e.target.value })} /></div>
+   265→   265→      {content.testimonials?.map((t, idx) => (
+   266→   266→        <div key={idx} className="p-3 rounded-lg border space-y-2 bg-muted/30">
+   267→   267→          <div className="flex items-center justify-between">
+   268→   268→            <span className="text-xs font-medium">评价 {idx + 1}</span>
+   269→   269→            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeItem(idx)}><Trash2 className="h-3 w-3" /></Button>
+   270→   270→          </div>
+   271→   271→          <div><Label className="text-xs">内容</Label><Textarea value={t.content} onChange={(e) => updateItem(idx, { content: e.target.value })} rows={2} className="text-sm" /></div>
+   272→   272→          <div className="grid grid-cols-3 gap-2">
+   273→   273→            <div><Label className="text-xs">姓名</Label><Input value={t.name} onChange={(e) => updateItem(idx, { name: e.target.value })} className="h-8 text-sm" /></div>
+   274→   274→            <div><Label className="text-xs">职位</Label><Input value={t.role} onChange={(e) => updateItem(idx, { role: e.target.value })} className="h-8 text-sm" /></div>
+   275→   275→            <div><Label className="text-xs">公司</Label><Input value={t.company || ''} onChange={(e) => updateItem(idx, { company: e.target.value })} className="h-8 text-sm" /></div>
+   276→   276→          </div>
+   277→   277→        </div>
+   278→   278→      ))}
+   279→   279→      <Button variant="outline" size="sm" onClick={() => update({ testimonials: [...content.testimonials, { name: '客户', role: '职位', content: '评价内容', rating: 5 }] })} className="w-full">添加评价</Button>
+   280→   280→    </div>
+   281→   281→  );
+   282→   282→}
+   283→   283→
+   284→   284→function FAQEditor({ blockId, content }: { blockId: string; content: FAQContent }) {
+   285→   285→  const updateBlock = useAppStore((s) => s.updateBlock);
+   286→   286→  const update = (patch: Partial<FAQContent>) => {
+   287→   287→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+   288→   288→  };
+   289→   289→  const updateItem = (idx: number, patch: Partial<FAQContent['items'][0]>) => {
+   290→   290→    const items = [...content.items];
+   291→   291→    items[idx] = { ...items[idx], ...patch };
+   292→   292→    update({ items });
+   293→   293→  };
+   294→   294→  const removeItem = (idx: number) => {
+   295→   295→    update({ items: content.items.filter((_, i) => i !== idx) });
+   296→   296→  };
+   297→   297→  return (
+   298→   298→    <div className="space-y-4">
+   299→   299→      <div><Label>标题</Label><Input value={content.title} onChange={(e) => update({ title: e.target.value })} /></div>
+   300→   300→      <div><Label>副标题</Label><Input value={content.subtitle || ''} onChange={(e) => update({ subtitle: e.target.value })} /></div>
+   301→   301→      {content.items?.map((item, idx) => (
+   302→   302→        <div key={idx} className="p-3 rounded-lg border space-y-2 bg-muted/30">
+   303→   303→          <div className="flex items-center justify-between">
+   304→   304→            <span className="text-xs font-medium">问题 {idx + 1}</span>
+   305→   305→            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeItem(idx)}><Trash2 className="h-3 w-3" /></Button>
+   306→   306→          </div>
+   307→   307→          <div><Label className="text-xs">问题</Label><Input value={item.question} onChange={(e) => updateItem(idx, { question: e.target.value })} className="h-8 text-sm" /></div>
+   308→   308→          <div><Label className="text-xs">回答</Label><Textarea value={item.answer} onChange={(e) => updateItem(idx, { answer: e.target.value })} rows={2} className="text-sm" /></div>
+   309→   309→        </div>
+   310→   310→      ))}
+   311→   311→      <Button variant="outline" size="sm" onClick={() => update({ items: [...content.items, { question: '新问题', answer: '回答内容' }] })} className="w-full">添加问题</Button>
+   312→   312→    </div>
+   313→   313→  );
+   314→   314→}
+   315→   315→
+   316→   316→function GalleryEditor({ blockId, content }: { blockId: string; content: GalleryContent }) {
+   317→   317→  const updateBlock = useAppStore((s) => s.updateBlock);
+   318→   318→  const update = (patch: Partial<GalleryContent>) => {
+   319→   319→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+   320→   320→  };
+   321→   321→  const removeItem = (idx: number) => {
+   322→   322→    update({ items: content.items.filter((_, i) => i !== idx) });
+   323→   323→  };
+   324→   324→  return (
+   325→   325→    <div className="space-y-4">
+   326→   326→      <div><Label>标题</Label><Input value={content.title || ''} onChange={(e) => update({ title: e.target.value })} /></div>
+   327→   327→      <div><Label>列数</Label>
+   328→   328→        <Select value={String(content.columns)} onValueChange={(v) => update({ columns: Number(v) as 2 | 3 | 4 })}>
+   329→   329→          <SelectTrigger><SelectValue /></SelectTrigger>
+   330→   330→          <SelectContent>
+   331→   331→            <SelectItem value="2">2列</SelectItem>
+   332→   332→            <SelectItem value="3">3列</SelectItem>
+   333→   333→            <SelectItem value="4">4列</SelectItem>
+   334→   334→          </SelectContent>
+   335→   335→        </Select>
+   336→   336→      </div>
+   337→   337→      {content.items?.map((item, idx) => (
+   338→   338→        <div key={idx} className="p-3 rounded-lg border space-y-2 bg-muted/30">
+   339→   339→          <div className="flex items-center justify-between">
+   340→   340→            <span className="text-xs font-medium">图片 {idx + 1}</span>
+   341→   341→            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeItem(idx)}><Trash2 className="h-3 w-3" /></Button>
+   342→   342→          </div>
+   343→   343→          <div><Label className="text-xs">URL</Label><Input value={item.url} onChange={(e) => {
+   344→   344→            const items = [...content.items]; items[idx] = { ...items[idx], url: e.target.value }; update({ items });
+   345→   345→          }} className="h-8 text-sm" /></div>
+   346→   346→          <div className="grid grid-cols-2 gap-2">
+   347→   347→            <div><Label className="text-xs">替代文本</Label><Input value={item.alt} onChange={(e) => {
+   348→   348→              const items = [...content.items]; items[idx] = { ...items[idx], alt: e.target.value }; update({ items });
+   349→   349→            }} className="h-8 text-sm" /></div>
+   350→   350→            <div><Label className="text-xs">标题</Label><Input value={item.caption || ''} onChange={(e) => {
+   351→   351→              const items = [...content.items]; items[idx] = { ...items[idx], caption: e.target.value }; update({ items });
+   352→   352→            }} className="h-8 text-sm" /></div>
+   353→   353→          </div>
+   354→   354→        </div>
+   355→   355→      ))}
+   356→   356→      <Button variant="outline" size="sm" onClick={() => update({ items: [...content.items, { url: 'https://picsum.photos/seed/new/600/400', alt: '新图片', caption: '' }] })} className="w-full">添加图片</Button>
+   357→   357→    </div>
+   358→   358→  );
+   359→   359→}
+   360→   360→
+   361→   361→// ── New Block Editors ────────────────────────────────────────
+   362→   362→
+   363→   363→function PricingEditor({ blockId, content }: { blockId: string; content: PricingContent }) {
+   364→   364→  const updateBlock = useAppStore((s) => s.updateBlock);
+   365→   365→  const update = (patch: Partial<PricingContent>) => {
+   366→   366→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+   367→   367→  };
+   368→   368→  const updatePlan = (idx: number, patch: Partial<PricingContent['plans'][0]>) => {
+   369→   369→    const plans = [...content.plans];
+   370→   370→    plans[idx] = { ...plans[idx], ...patch };
+   371→   371→    update({ plans });
+   372→   372→  };
+   373→   373→  const removePlan = (idx: number) => {
+   374→   374→    update({ plans: content.plans.filter((_, i) => i !== idx) });
+   375→   375→  };
+   376→   376→  const addPlan = () => {
+   377→   377→    update({ plans: [...content.plans, { name: '新方案', price: '¥0', period: '/月', description: '', features: ['功能1', '功能2'], buttonText: '选择', buttonUrl: '#', highlighted: false }] });
+   378→   378→  };
+   379→   379→  return (
+   380→   380→    <div className="space-y-4">
+   381→   381→      <div><Label>标题</Label><Input value={content.title} onChange={(e) => update({ title: e.target.value })} /></div>
+   382→   382→      <div><Label>副标题</Label><Input value={content.subtitle || ''} onChange={(e) => update({ subtitle: e.target.value })} /></div>
+   383→   383→      <div><Label>列数</Label>
+   384→   384→        <Select value={String(content.columns)} onValueChange={(v) => update({ columns: Number(v) as 2 | 3 | 4 })}>
+   385→   385→          <SelectTrigger><SelectValue /></SelectTrigger>
+   386→   386→          <SelectContent>
+   387→   387→            <SelectItem value="2">2列</SelectItem>
+   388→   388→            <SelectItem value="3">3列</SelectItem>
+   389→   389→            <SelectItem value="4">4列</SelectItem>
+   390→   390→          </SelectContent>
+   391→   391→        </Select>
+   392→   392→      </div>
+   393→   393→      {content.plans?.map((plan, idx) => (
+   394→   394→        <div key={idx} className={`p-3 rounded-lg border space-y-2 ${plan.highlighted ? 'border-emerald-500/50 bg-emerald-500/5' : 'bg-muted/30'}`}>
+   395→   395→          <div className="flex items-center justify-between">
+   396→   396→            <span className="text-xs font-medium">方案 {idx + 1}</span>
+   397→   397→            <div className="flex items-center gap-1">
+   398→   398→              <Button variant="ghost" size="sm" className={`h-6 text-[10px] ${plan.highlighted ? 'text-emerald-500' : 'text-zinc-500'}`} onClick={() => updatePlan(idx, { highlighted: !plan.highlighted })}>
+   399→   399→                {plan.highlighted ? '★ 推荐' : '☆ 推荐'}
+   400→   400→              </Button>
+   401→   401→              <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removePlan(idx)}><Trash2 className="h-3 w-3" /></Button>
+   402→   402→            </div>
+   403→   403→          </div>
+   404→   404→          <div className="grid grid-cols-2 gap-2">
+   405→   405→            <div><Label className="text-xs">名称</Label><Input value={plan.name} onChange={(e) => updatePlan(idx, { name: e.target.value })} className="h-8 text-sm" /></div>
+   406→   406→            <div><Label className="text-xs">价格</Label><Input value={plan.price} onChange={(e) => updatePlan(idx, { price: e.target.value })} className="h-8 text-sm" /></div>
+   407→   407→          </div>
+   408→   408→          <div className="grid grid-cols-2 gap-2">
+   409→   409→            <div><Label className="text-xs">周期</Label><Input value={plan.period || ''} onChange={(e) => updatePlan(idx, { period: e.target.value })} className="h-8 text-sm" /></div>
+   410→   410→            <div><Label className="text-xs">描述</Label><Input value={plan.description || ''} onChange={(e) => updatePlan(idx, { description: e.target.value })} className="h-8 text-sm" /></div>
+   411→   411→          </div>
+   412→   412→          <div><Label className="text-xs">功能列表 (每行一个)</Label>
+   413→   413→            <Textarea value={plan.features?.join('\n') || ''} onChange={(e) => updatePlan(idx, { features: e.target.value.split('\n').filter(Boolean) })} rows={3} className="text-sm" />
+   414→   414→          </div>
+   415→   415→          <div className="grid grid-cols-2 gap-2">
+   416→   416→            <div><Label className="text-xs">按钮文字</Label><Input value={plan.buttonText} onChange={(e) => updatePlan(idx, { buttonText: e.target.value })} className="h-8 text-sm" /></div>
+   417→   417→            <div><Label className="text-xs">按钮链接</Label><Input value={plan.buttonUrl} onChange={(e) => updatePlan(idx, { buttonUrl: e.target.value })} className="h-8 text-sm" /></div>
+   418→   418→          </div>
+   419→   419→        </div>
+   420→   420→      ))}
+   421→   421→      <Button variant="outline" size="sm" onClick={addPlan} className="w-full">添加价格方案</Button>
+   422→   422→    </div>
+   423→   423→  );
+   424→   424→}
+   425→   425→
+   426→   426→function TimelineEditor({ blockId, content }: { blockId: string; content: TimelineContent }) {
+   427→   427→  const updateBlock = useAppStore((s) => s.updateBlock);
+   428→   428→  const update = (patch: Partial<TimelineContent>) => {
+   429→   429→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+   430→   430→  };
+   431→   431→  const updateItem = (idx: number, patch: Partial<TimelineContent['items'][0]>) => {
+   432→   432→    const items = [...content.items];
+   433→   433→    items[idx] = { ...items[idx], ...patch };
+   434→   434→    update({ items });
+   435→   435→  };
+   436→   436→  const removeItem = (idx: number) => {
+   437→   437→    update({ items: content.items.filter((_, i) => i !== idx) });
+   438→   438→  };
+   439→   439→  return (
+   440→   440→    <div className="space-y-4">
+   441→   441→      <div><Label>标题</Label><Input value={content.title} onChange={(e) => update({ title: e.target.value })} /></div>
+   442→   442→      <div><Label>副标题</Label><Input value={content.subtitle || ''} onChange={(e) => update({ subtitle: e.target.value })} /></div>
+   443→   443→      <div><Label>样式</Label>
+   444→   444→        <Select value={content.style} onValueChange={(v) => update({ style: v as TimelineContent['style'] })}>
+   445→   445→          <SelectTrigger><SelectValue /></SelectTrigger>
+   446→   446→          <SelectContent>
+   447→   447→            <SelectItem value="vertical">垂直</SelectItem>
+   448→   448→            <SelectItem value="horizontal">水平</SelectItem>
+   449→   449→          </SelectContent>
+   450→   450→        </Select>
+   451→   451→      </div>
+   452→   452→      {content.items?.map((item, idx) => (
+   453→   453→        <div key={idx} className="p-3 rounded-lg border space-y-2 bg-muted/30">
+   454→   454→          <div className="flex items-center justify-between">
+   455→   455→            <span className="text-xs font-medium">事件 {idx + 1}</span>
+   456→   456→            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeItem(idx)}><Trash2 className="h-3 w-3" /></Button>
+   457→   457→          </div>
+   458→   458→          <div className="grid grid-cols-2 gap-2">
+   459→   459→            <div><Label className="text-xs">标题</Label><Input value={item.title} onChange={(e) => updateItem(idx, { title: e.target.value })} className="h-8 text-sm" /></div>
+   460→   460→            <div><Label className="text-xs">日期</Label><Input value={item.date} onChange={(e) => updateItem(idx, { date: e.target.value })} className="h-8 text-sm" /></div>
+   461→   461→          </div>
+   462→   462→          <div><Label className="text-xs">描述</Label><Textarea value={item.description} onChange={(e) => updateItem(idx, { description: e.target.value })} rows={2} className="text-sm" /></div>
+   463→   463→        </div>
+   464→   464→      ))}
+   465→   465→      <Button variant="outline" size="sm" onClick={() => update({ items: [...content.items, { title: '新事件', date: '2024', description: '事件描述' }] })} className="w-full">添加事件</Button>
+   466→   466→    </div>
+   467→   467→  );
+   468→   468→}
+   469→   469→
+   470→   470→function TeamEditor({ blockId, content }: { blockId: string; content: TeamContent }) {
+   471→   471→  const updateBlock = useAppStore((s) => s.updateBlock);
+   472→   472→  const update = (patch: Partial<TeamContent>) => {
+   473→   473→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+   474→   474→  };
+   475→   475→  const updateMember = (idx: number, patch: Partial<TeamContent['members'][0]>) => {
+   476→   476→    const members = [...content.members];
+   477→   477→    members[idx] = { ...members[idx], ...patch };
+   478→   478→    update({ members });
+   479→   479→  };
+   480→   480→  const removeMember = (idx: number) => {
+   481→   481→    update({ members: content.members.filter((_, i) => i !== idx) });
+   482→   482→  };
+   483→   483→  return (
+   484→   484→    <div className="space-y-4">
+   485→   485→      <div><Label>标题</Label><Input value={content.title} onChange={(e) => update({ title: e.target.value })} /></div>
+   486→   486→      <div><Label>副标题</Label><Input value={content.subtitle || ''} onChange={(e) => update({ subtitle: e.target.value })} /></div>
+   487→   487→      <div><Label>列数</Label>
+   488→   488→        <Select value={String(content.columns)} onValueChange={(v) => update({ columns: Number(v) as 2 | 3 | 4 })}>
+   489→   489→          <SelectTrigger><SelectValue /></SelectTrigger>
+   490→   490→          <SelectContent>
+   491→   491→            <SelectItem value="2">2列</SelectItem>
+   492→   492→            <SelectItem value="3">3列</SelectItem>
+   493→   493→            <SelectItem value="4">4列</SelectItem>
+   494→   494→          </SelectContent>
+   495→   495→        </Select>
+   496→   496→      </div>
+   497→   497→      {content.members?.map((m, idx) => (
+   498→   498→        <div key={idx} className="p-3 rounded-lg border space-y-2 bg-muted/30">
+   499→   499→          <div className="flex items-center justify-between">
+   500→   500→            <span className="text-xs font-medium">成员 {idx + 1}</span>
+   501→   501→            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeMember(idx)}><Trash2 className="h-3 w-3" /></Button>
+   502→   502→          </div>
+   503→   503→          <div className="grid grid-cols-2 gap-2">
+   504→   504→            <div><Label className="text-xs">姓名</Label><Input value={m.name} onChange={(e) => updateMember(idx, { name: e.target.value })} className="h-8 text-sm" /></div>
+   505→   505→            <div><Label className="text-xs">职位</Label><Input value={m.role} onChange={(e) => updateMember(idx, { role: e.target.value })} className="h-8 text-sm" /></div>
+   506→   506→          </div>
+   507→   507→          <div><Label className="text-xs">头像URL</Label><Input value={m.avatar || ''} onChange={(e) => updateMember(idx, { avatar: e.target.value })} className="h-8 text-sm" /></div>
+   508→   508→          <div><Label className="text-xs">简介</Label><Textarea value={m.bio || ''} onChange={(e) => updateMember(idx, { bio: e.target.value })} rows={2} className="text-sm" /></div>
+   509→   509→        </div>
+   510→   510→      ))}
+   511→   511→      <Button variant="outline" size="sm" onClick={() => update({ members: [...content.members, { name: '新成员', role: '职位', avatar: '', bio: '' }] })} className="w-full">添加成员</Button>
+   512→   512→    </div>
+   513→   513→  );
+   514→   514→}
+   515→   515→
+   516→   516→function ContactFormEditor({ blockId, content }: { blockId: string; content: ContactFormContent }) {
+   517→   517→  const updateBlock = useAppStore((s) => s.updateBlock);
+   518→   518→  const update = (patch: Partial<ContactFormContent>) => {
+   519→   519→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+   520→   520→  };
+   521→   521→  return (
+   522→   522→    <div className="space-y-4">
+   523→   523→      <div><Label>标题</Label><Input value={content.title} onChange={(e) => update({ title: e.target.value })} /></div>
+   524→   524→      <div><Label>副标题</Label><Input value={content.subtitle || ''} onChange={(e) => update({ subtitle: e.target.value })} /></div>
+   525→   525→      <div><Label>提交按钮文字</Label><Input value={content.submitText} onChange={(e) => update({ submitText: e.target.value })} /></div>
+   526→   526→      <div><Label>成功消息</Label><Input value={content.successMessage || ''} onChange={(e) => update({ successMessage: e.target.value })} /></div>
+   527→   527→      <div><Label>收件邮箱</Label><Input value={content.recipientEmail || ''} onChange={(e) => update({ recipientEmail: e.target.value })} placeholder="admin@example.com" /></div>
+   528→   528→      <div className="space-y-2">
+   529→   529→        <Label>表单字段</Label>
+   530→   530→        {content.fields?.map((field, idx) => (
+   531→   531→          <div key={idx} className="p-2 rounded border bg-muted/30 flex items-center gap-2">
+   532→   532→            <span className="text-xs flex-1">{field.label} ({field.type}{field.required ? ' *' : ''})</span>
+   533→   533→            <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => {
+   534→   534→              update({ fields: content.fields.filter((_, i) => i !== idx) });
+   535→   535→            }}><Trash2 className="h-3 w-3" /></Button>
+   536→   536→          </div>
+   537→   537→        ))}
+   538→   538→        <Button variant="outline" size="sm" onClick={() => update({ fields: [...(content.fields || []), { name: 'field_' + Date.now(), type: 'text', label: '新字段', required: false, placeholder: '' }] })} className="w-full text-xs">添加字段</Button>
+   539→   539→      </div>
+   540→   540→    </div>
+   541→   541→  );
+   542→   542→}
+   543→   543→
+   544→   544→function MapEmbedEditor({ blockId, content }: { blockId: string; content: MapEmbedContent }) {
+   545→   545→  const updateBlock = useAppStore((s) => s.updateBlock);
+   546→   546→  const update = (patch: Partial<MapEmbedContent>) => {
+   547→   547→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+   548→   548→  };
+   549→   549→  return (
+   550→   550→    <div className="space-y-4">
+   551→   551→      <div><Label>标题</Label><Input value={content.title || ''} onChange={(e) => update({ title: e.target.value })} /></div>
+   552→   552→      <div><Label>嵌入URL</Label><Textarea value={content.embedUrl} onChange={(e) => update({ embedUrl: e.target.value })} rows={2} className="text-sm" placeholder="https://www.google.com/maps/embed?..." /></div>
+   553→   553→      <div><Label>地址</Label><Input value={content.address || ''} onChange={(e) => update({ address: e.target.value })} /></div>
+   554→   554→      <div><Label>高度 (px)</Label><Input value={content.height || '400'} onChange={(e) => update({ height: e.target.value })} /></div>
+   555→   555→    </div>
+   556→   556→  );
+   557→   557→}
+   558→   558→
+   559→   559→function CounterEditor({ blockId, content }: { blockId: string; content: CounterContent }) {
+   560→   560→  const updateBlock = useAppStore((s) => s.updateBlock);
+   561→   561→  const update = (patch: Partial<CounterContent>) => {
+   562→   562→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+   563→   563→  };
+   564→   564→  const updateItem = (idx: number, patch: Partial<CounterContent['items'][0]>) => {
+   565→   565→    const items = [...content.items];
+   566→   566→    items[idx] = { ...items[idx], ...patch };
+   567→   567→    update({ items });
+   568→   568→  };
+   569→   569→  const removeItem = (idx: number) => {
+   570→   570→    update({ items: content.items.filter((_, i) => i !== idx) });
+   571→   571→  };
+   572→   572→  return (
+   573→   573→    <div className="space-y-4">
+   574→   574→      <div><Label>标题</Label><Input value={content.title || ''} onChange={(e) => update({ title: e.target.value })} /></div>
+   575→   575→      <div><Label>副标题</Label><Input value={content.subtitle || ''} onChange={(e) => update({ subtitle: e.target.value })} /></div>
+   576→   576→      <div><Label>背景样式</Label>
+   577→   577→        <Select value={content.backgroundStyle} onValueChange={(v) => update({ backgroundStyle: v as CounterContent['backgroundStyle'] })}>
+   578→   578→          <SelectTrigger><SelectValue /></SelectTrigger>
+   579→   579→          <SelectContent>
+   580→   580→            <SelectItem value="default">默认</SelectItem>
+   581→   581→            <SelectItem value="dark">深色</SelectItem>
+   582→   582→            <SelectItem value="gradient">渐变</SelectItem>
+   583→   583→          </SelectContent>
+   584→   584→        </Select>
+   585→   585→      </div>
+   586→   586→      {content.items?.map((item, idx) => (
+   587→   587→        <div key={idx} className="p-3 rounded-lg border space-y-2 bg-muted/30">
+   588→   588→          <div className="flex items-center justify-between">
+   589→   589→            <span className="text-xs font-medium">计数器 {idx + 1}</span>
+   590→   590→            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeItem(idx)}><Trash2 className="h-3 w-3" /></Button>
+   591→   591→          </div>
+   592→   592→          <div className="grid grid-cols-4 gap-2">
+   593→   593→            <div><Label className="text-xs">前缀</Label><Input value={item.prefix || ''} onChange={(e) => updateItem(idx, { prefix: e.target.value })} className="h-8 text-sm" /></div>
+   594→   594→            <div><Label className="text-xs">数值</Label><Input type="number" value={item.value} onChange={(e) => updateItem(idx, { value: Number(e.target.value) })} className="h-8 text-sm" /></div>
+   595→   595→            <div><Label className="text-xs">后缀</Label><Input value={item.suffix || ''} onChange={(e) => updateItem(idx, { suffix: e.target.value })} className="h-8 text-sm" /></div>
+   596→   596→            <div><Label className="text-xs">标签</Label><Input value={item.label} onChange={(e) => updateItem(idx, { label: e.target.value })} className="h-8 text-sm" /></div>
+   597→   597→          </div>
+   598→   598→        </div>
+   599→   599→      ))}
+   600→   600→      <Button variant="outline" size="sm" onClick={() => update({ items: [...content.items, { value: 0, label: '标签', suffix: '' }] })} className="w-full">添加计数器</Button>
+   601→   601→    </div>
+   602→   602→  );
+   603→   603→}
+   604→   604→
+   605→   605→function CTAVideoEditor({ blockId, content }: { blockId: string; content: CTAVideoContent }) {
+   606→   606→  const updateBlock = useAppStore((s) => s.updateBlock);
+   607→   607→  const update = (patch: Partial<CTAVideoContent>) => {
+   608→   608→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+   609→   609→  };
+   610→   610→  return (
+   611→   611→    <div className="space-y-4">
+   612→   612→      <div><Label>标题</Label><Input value={content.title} onChange={(e) => update({ title: e.target.value })} /></div>
+   613→   613→      <div><Label>副标题</Label><Textarea value={content.subtitle || ''} onChange={(e) => update({ subtitle: e.target.value })} rows={2} /></div>
+   614→   614→      <div><Label>视频URL</Label><Input value={content.videoUrl} onChange={(e) => update({ videoUrl: e.target.value })} /></div>
+   615→   615→      <div><Label>视频类型</Label>
+   616→   616→        <Select value={content.videoType} onValueChange={(v) => update({ videoType: v as CTAVideoContent['videoType'] })}>
+   617→   617→          <SelectTrigger><SelectValue /></SelectTrigger>
+   618→   618→          <SelectContent>
+   619→   619→            <SelectItem value="youtube">YouTube</SelectItem>
+   620→   620→            <SelectItem value="bilibili">Bilibili</SelectItem>
+   621→   621→            <SelectItem value="native">原生视频</SelectItem>
+   622→   622→          </SelectContent>
+   623→   623→        </Select>
+   624→   624→      </div>
+   625→   625→      <div className="grid grid-cols-2 gap-3">
+   626→   626→        <div><Label>按钮文字</Label><Input value={content.buttonText || ''} onChange={(e) => update({ buttonText: e.target.value })} /></div>
+   627→   627→        <div><Label>按钮链接</Label><Input value={content.buttonUrl || ''} onChange={(e) => update({ buttonUrl: e.target.value })} /></div>
+   628→   628→      </div>
+   629→   629→      <div><Label>背景样式</Label>
+   630→   630→        <Select value={content.backgroundStyle} onValueChange={(v) => update({ backgroundStyle: v as CTAVideoContent['backgroundStyle'] })}>
+   631→   631→          <SelectTrigger><SelectValue /></SelectTrigger>
+   632→   632→          <SelectContent>
+   633→   633→            <SelectItem value="gradient">渐变</SelectItem>
+   634→   634→            <SelectItem value="dark">深色</SelectItem>
+   635→   635→            <SelectItem value="light">浅色</SelectItem>
+   636→   636→          </SelectContent>
+   637→   637→        </Select>
+   638→   638→      </div>
+   639→   639→    </div>
+   640→   640→  );
+   641→   641→}
+   642→   642→
+   643→   643→function NewsletterEditor({ blockId, content }: { blockId: string; content: NewsletterContent }) {
+   644→   644→  const updateBlock = useAppStore((s) => s.updateBlock);
+   645→   645→  const update = (patch: Partial<NewsletterContent>) => {
+   646→   646→    updateBlock(blockId, JSON.stringify({ ...content, ...patch }));
+   647→   647→  };
+   648→   648→  return (
+   649→   649→    <div className="space-y-4">
+   650→   650→      <div><Label>标题</Label><Input value={content.title} onChange={(e) => update({ title: e.target.value })} /></div>
+   651→   651→      <div><Label>副标题</Label><Textarea value={content.subtitle || ''} onChange={(e) => update({ subtitle: e.target.value })} rows={2} /></div>
+   652→   652→      <div><Label>输入框占位符</Label><Input value={content.placeholder || ''} onChange={(e) => update({ placeholder: e.target.value })} /></div>
+   653→   653→      <div><Label>按钮文字</Label><Input value={content.buttonText} onChange={(e) => update({ buttonText: e.target.value })} /></div>
+   654→   654→      <div><Label>隐私说明</Label><Input value={content.description || ''} onChange={(e) => update({ description: e.target.value })} /></div>
+   655→   655→      <div><Label>背景样式</Label>
+   656→   656→        <Select value={content.backgroundStyle} onValueChange={(v) => update({ backgroundStyle: v as NewsletterContent['backgroundStyle'] })}>
+   657→   657→          <SelectTrigger><SelectValue /></SelectTrigger>
+   658→   658→          <SelectContent>
+   659→   659→            <SelectItem value="gradient">渐变</SelectItem>
+   660→   660→            <SelectItem value="dark">深色</SelectItem>
+   661→   661→            <SelectItem value="light">浅色</SelectItem>
+   662→   662→          </SelectContent>
+   663→   663→        </Select>
+   664→   664→      </div>
+   665→   665→    </div>
+   666→   666→  );
+   667→   667→}
+   668→   668→
+   669→   669→function SEOEditor() {
+   670→   670→  const currentPage = useAppStore((s) => s.currentPage);
+   671→   671→  const updatePageSEO = useAppStore((s) => s.updatePageSEO);
+   672→   672→  if (!currentPage) return null;
+   673→   673→  return (
+   674→   674→    <div className="space-y-4">
+   675→   675→      <div><Label>页面标题</Label><Input value={currentPage.title} onChange={(e) => updatePageSEO({ title: e.target.value })} /></div>
+   676→   676→      <div><Label>页面描述</Label><Textarea value={currentPage.description || ''} onChange={(e) => updatePageSEO({ description: e.target.value })} rows={3} /></div>
+   677→   677→      <div><Label>关键词</Label><Input value={currentPage.keywords || ''} onChange={(e) => updatePageSEO({ keywords: e.target.value })} placeholder="关键词1,关键词2,..." /></div>
+   678→   678→      <div><Label>OG图片URL</Label><Input value={currentPage.ogImage || ''} onChange={(e) => updatePageSEO({ ogImage: e.target.value })} placeholder="https://..." /></div>
+   679→   679→    </div>
+   680→   680→  );
+   681→   681→}
+   682→   682→
+   683→   683→export function BlockEditorPanel() {
+   684→   684→  const currentPage = useAppStore((s) => s.currentPage);
+   685→   685→  const selectedBlockId = useAppStore((s) => s.selectedBlockId);
+   686→   686→  const setSelectedBlockId = useAppStore((s) => s.setSelectedBlockId);
+   687→   687→  const deleteBlock = useAppStore((s) => s.deleteBlock);
+   688→   688→
+   689→   689→  if (!currentPage) return null;
+   690→   690→
+   691→   691→  const selectedBlock = currentPage.blocks.find((b) => b.id === selectedBlockId);
+   692→   692→
+   693→   693→  const renderEditor = () => {
+   694→   694→    if (!selectedBlock) return <div className="text-center text-muted-foreground py-12 text-sm">选择一个区块进行编辑</div>;
+   695→   695→    let content;
+   696→   696→    try { content = JSON.parse(selectedBlock.content); } catch { content = {}; }
+   697→   697→    switch (selectedBlock.type as BlockType) {
+   698→   698→      case 'hero': return <HeroEditor blockId={selectedBlock.id} content={content} />;
+   699→   699→      case 'features': return <FeaturesEditor blockId={selectedBlock.id} content={content} />;
+   700→   700→      case 'stats': return <StatsEditor blockId={selectedBlock.id} content={content} />;
+   701→   701→      case 'cta': return <CTAEditor blockId={selectedBlock.id} content={content} />;
+   702→   702→      case 'gallery': return <GalleryEditor blockId={selectedBlock.id} content={content} />;
+   703→   703→      case 'testimonials': return <TestimonialsEditor blockId={selectedBlock.id} content={content} />;
+   704→   704→      case 'faq': return <FAQEditor blockId={selectedBlock.id} content={content} />;
+   705→   705→      case 'markdown': return <MarkdownEditorPanel blockId={selectedBlock.id} content={content} />;
+   706→   706→      case 'html': return <HTMLEditorPanel blockId={selectedBlock.id} content={content} />;
+   707→   707→      case 'spacer': return <SpacerEditor blockId={selectedBlock.id} content={content} />;
+   708→   708→      case 'divider': return <DividerEditor blockId={selectedBlock.id} content={content} />;
+   709→   709→      case 'pricing': return <PricingEditor blockId={selectedBlock.id} content={content} />;
+   710→   710→      case 'timeline': return <TimelineEditor blockId={selectedBlock.id} content={content} />;
+   711→   711→      case 'team': return <TeamEditor blockId={selectedBlock.id} content={content} />;
+   712→   712→      case 'contact_form': return <ContactFormEditor blockId={selectedBlock.id} content={content} />;
+   713→   713→      case 'map_embed': return <MapEmbedEditor blockId={selectedBlock.id} content={content} />;
+   714→   714→      case 'counter': return <CounterEditor blockId={selectedBlock.id} content={content} />;
+   715→   715→      case 'cta_video': return <CTAVideoEditor blockId={selectedBlock.id} content={content} />;
+   716→   716→      case 'newsletter': return <NewsletterEditor blockId={selectedBlock.id} content={content} />;
+   717→   717→      default: return <div className="text-muted-foreground text-sm">暂无编辑器</div>;
+   718→   718→    }
+   719→   719→  };
+   720→   720→
+   721→   721→  return (
+   722→   722→    <ScrollArea className="h-full">
+   723→   723→      <div className="p-4">
+   724→   724→        <Tabs defaultValue="block">
+   725→   725→          <TabsList className="w-full">
+   726→   726→            <TabsTrigger value="block" className="flex-1 gap-1"><Settings className="h-3 w-3" />区块</TabsTrigger>
+   727→   727→            <TabsTrigger value="seo" className="flex-1 gap-1"><Search className="h-3 w-3" />SEO</TabsTrigger>
+   728→   728→          </TabsList>
+   729→   729→          <TabsContent value="block">
+   730→   730→            {selectedBlock && (
+   731→   731→              <div className="flex items-center justify-between mb-4">
+   732→   732→                <h3 className="font-semibold text-sm">{BLOCK_LABELS[selectedBlock.type as BlockType]}</h3>
+   733→   733→                <Button variant="ghost" size="icon" className="h-7 w-7 text-red-500 hover:text-red-600" onClick={() => { deleteBlock(selectedBlock.id); setSelectedBlockId(null); }}>
+   734→   734→                  <Trash2 className="h-4 w-4" />
+   735→   735→                </Button>
+   736→   736→              </div>
+   737→   737→            )}
+   738→   738→            {renderEditor()}
+   739→   739→          </TabsContent>
+   740→   740→          <TabsContent value="seo">
+   741→   741→            <SEOEditor />
+   742→   742→          </TabsContent>
+   743→   743→        </Tabs>
+   744→   744→      </div>
+   745→   745→    </ScrollArea>
+   746→   746→  );
+   747→   747→}
+   748→   748→

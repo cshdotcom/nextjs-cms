@@ -47,7 +47,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '请先在设置中配置AI API Key' }, { status: 400 });
     }
 
-    // Use ZAI SDK for summary generation
+    // Use ZAI SDK for summary generation.
+    // NOTE: ZAI.create() accepts no arguments - apiKey/baseUrl are read from the
+    // SDK environment config (.z-ai-config in cwd/home//etc), NOT from the admin
+    // AI settings. Only the configured model name is passed through per-call.
     const ZAI = (await import('z-ai-web-dev-sdk')).default;
     const zai = await ZAI.create();
 

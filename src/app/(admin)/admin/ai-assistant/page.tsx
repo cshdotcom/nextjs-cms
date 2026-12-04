@@ -22,8 +22,8 @@ import {
   User, Key, Thermometer, Hash, Zap, RefreshCw, Trash2,
   ChevronLeft, ChevronRight, Globe, Square, Download, Copy,
   FolderPlus, Folder, MoreHorizontal, Pencil, Plus, Eye,
-  Mic, Volume2, Image as ImageIcon, Link, X, Check,
-  MessageCircle, Search,
+  Mic, Image as ImageIcon, Link, X, Check,
+  MessageCircle, Search, Wand2, Upload,
 } from 'lucide-react';
 
 // ============ Types ============
@@ -62,13 +62,34 @@ interface AISettings {
   maxTokens: number;
   stream: boolean;
   multiTurn: boolean;
+  // Capability keys aligned with src/lib/ai-config.ts (text / image / vision / speech)
   modelConfigs: {
     text: ModelConfig;
+    image: ModelConfig;
     vision: ModelConfig;
-    asr: ModelConfig;
-    tts: ModelConfig;
+    speech: ModelConfig;
   };
 }
+
+/** SDK-supported image sizes (z-ai-web-dev-sdk images.generations.create) */
+const imageSizeOptions = [
+  { value: '1024x1024', label: '方形 1024×1024' },
+  { value: '768x1344', label: '竖版 768×1344' },
+  { value: '864x1152', label: '竖版 864×1152' },
+  { value: '1344x768', label: '横版 1344×768' },
+  { value: '1152x864', label: '横版 1152×864' },
+  { value: '1440x720', label: '宽屏 1440×720' },
+  { value: '720x1440', label: '长竖版 720×1440' },
+] as const;
+
+interface GeneratedImage {
+  url: string;
+  prompt: string;
+  size: string;
+  createdAt: string;
+}
+
+type MainMode = 'chat' | 'image' | 'vision';
 
 const defaultModelConfig: ModelConfig = {
   provider: 'openai',
@@ -90,9 +111,9 @@ const defaultSettings: AISettings = {
   multiTurn: true,
   modelConfigs: {
     text: { ...defaultModelConfig },
+    image: { ...defaultModelConfig },
     vision: { ...defaultModelConfig },
-    asr: { ...defaultModelConfig },
-    tts: { ...defaultModelConfig },
+    speech: { ...defaultModelConfig },
   },
 };
 
@@ -310,6 +331,22 @@ export default function AdminAIAssistantPage() {
   // Follow-up quote
   const [followUpQuote, setFollowUpQuote] = useState<string | null>(null);
 
+  // Main mode: chat / image generation / vision understanding
+  const [mainMode, setMainMode] = useState<MainMode>('chat');
+
+  // Image generation state
+  const [imagePrompt, setImagePrompt] = useState('');
+  const [imageSize, setImageSize] = useState<string>('1024x1024');
+  const [imageCount, setImageCount] = useState(1);
+  const [imageLoading, setImageLoading] = useState(false);
+  const [generatedImages, setGeneratedImages] = useState<GeneratedImage[]>([]);
+
+  // Vision understanding state
+  const [visionImage, setVisionImage] = useState<string | null>(null);
+  const [visionPrompt, setVisionPrompt] = useState('');
+  const [visionLoading, setVisionLoading] = useState(false);
+  const [visionResult, setVisionResult] = useState('');
+
   // ============ Fetch Settings ============
   const fetchSettings = useCallback(async () => {
     try {
@@ -324,9 +361,9 @@ export default function AdminAIAssistantPage() {
               ...defaultSettings.modelConfigs,
               ...(data.modelConfigs || {}),
               text: { ...defaultModelConfig, ...(data.modelConfigs?.text || {}) },
+              image: { ...defaultModelConfig, ...(data.modelConfigs?.image || {}) },
               vision: { ...defaultModelConfig, ...(data.modelConfigs?.vision || {}) },
-              asr: { ...defaultModelConfig, ...(data.modelConfigs?.asr || {}) },
-              tts: { ...defaultModelConfig, ...(data.modelConfigs?.tts || {}) },
+              speech: { ...defaultModelConfig, ...(data.modelConfigs?.speech || {}) },
             },
           });
         }
@@ -688,6 +725,97 @@ export default function AdminAIAssistantPage() {
     });
   };
 
+  // ============ Image Generation ============
+  const generateImages = async () => {
+    const prompt = imagePrompt.trim();
+    if (!prompt || imageLoading) return;
+
+    setImageLoading(true);
+    try {
+      const res = await fetch('/api/ai/image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, size: imageSize, n: imageCount }),
+      });
+      const data = await res.json().catch(() => ({ error: '请求失败' }));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || '图像生成失败');
+      }
+      const now = new Date().toISOString();
+      const newImages: GeneratedImage[] = (data.images || []).map(
+        (img: { url: string; prompt?: string; size?: string }) => ({
+          url: img.url,
+          prompt: img.prompt || prompt,
+          size: img.size || imageSize,
+          createdAt: now,
+        })
+      );
+      setGeneratedImages(prev => [...newImages, ...prev]);
+      toast.success(`已生成 ${newImages.length} 张图片`);
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : '图像生成失败');
+    } finally {
+      setImageLoading(false);
+    }
+  };
+
+  const downloadImage = (url: string) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = url.split('/').pop() || 'ai-image.png';
+    a.click();
+  };
+
+  /** Copy image URL usable in articles (absolute URL + Markdown) */
+  const copyImageUrl = (url: string, asMarkdown: boolean) => {
+    const absolute = url.startsWith('http') ? url : `${window.location.origin}${url}`;
+    navigator.clipboard.writeText(asMarkdown ? `![AI生成图片](${absolute})` : absolute).then(() => {
+      toast.success(asMarkdown ? '已复制图片 Markdown，可直接粘贴到文章中' : '已复制图片链接');
+    });
+  };
+
+  // ============ Vision Understanding ============
+  const handleVisionFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('请选择图片文件');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('图片大小不能超过 10MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setVisionImage(reader.result as string);
+      setVisionResult('');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const understandImage = async () => {
+    if (!visionImage || visionLoading) return;
+    setVisionLoading(true);
+    try {
+      const res = await fetch('/api/ai/image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'understand', image: visionImage, prompt: visionPrompt.trim() }),
+      });
+      const data = await res.json().catch(() => ({ error: '请求失败' }));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || '图像理解失败');
+      }
+      setVisionResult(data.description || '');
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : '图像理解失败');
+    } finally {
+      setVisionLoading(false);
+    }
+  };
+
   // ============ Export Chat ============
   const exportMarkdown = () => {
     if (messages.length === 0) return;
@@ -817,20 +945,56 @@ export default function AdminAIAssistantPage() {
             </div>
             <div>
               <h1 className="text-xl font-bold">AI 助手</h1>
-              <p className="text-zinc-400 text-sm hidden sm:block">多模型智能对话 · 历史记录 · Markdown渲染</p>
+              <p className="text-zinc-400 text-sm hidden sm:block">多模型智能对话 · 图像生成 · 图像理解 · Markdown渲染</p>
+            </div>
+            {/* Mode Switcher: 对话 / 图像生成 / 图像理解 */}
+            <div className="hidden md:flex items-center gap-1 p-1 ml-2 rounded-lg bg-zinc-800/60 border border-zinc-700/50">
+              {([
+                { key: 'chat' as const, icon: MessageSquare, label: '对话' },
+                { key: 'image' as const, icon: ImageIcon, label: '图像生成' },
+                { key: 'vision' as const, icon: Eye, label: '图像理解' },
+              ]).map(({ key, icon: ModeIcon, label }) => (
+                <button
+                  key={key}
+                  onClick={() => setMainMode(key)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                    mainMode === key
+                      ? 'bg-emerald-600/20 text-emerald-400'
+                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700/50'
+                  }`}
+                >
+                  <ModeIcon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+            {/* Mobile mode switcher */}
+            <div className="flex md:hidden items-center gap-1">
+              <Select value={mainMode} onValueChange={(v) => setMainMode(v as MainMode)}>
+                <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white h-8 w-28 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-zinc-900 border-zinc-800">
+                  <SelectItem value="chat" className="text-white">对话</SelectItem>
+                  <SelectItem value="image" className="text-white">图像生成</SelectItem>
+                  <SelectItem value="vision" className="text-white">图像理解</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
           <div className="flex items-center gap-1.5">
-            {/* Toggle History */}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowHistory(!showHistory)}
-              className="text-zinc-400 hover:text-emerald-400 gap-1.5"
-            >
-              <MessageSquare className="h-4 w-4" />
-              <span className="hidden sm:inline">历史</span>
-            </Button>
+            {/* Toggle History (chat mode only) */}
+            {mainMode === 'chat' && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowHistory(!showHistory)}
+                className="text-zinc-400 hover:text-emerald-400 gap-1.5"
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span className="hidden sm:inline">历史</span>
+              </Button>
+            )}
             {/* Settings */}
             <Button
               variant="ghost"
@@ -842,42 +1006,49 @@ export default function AdminAIAssistantPage() {
               <span className="hidden sm:inline">设置</span>
             </Button>
             {/* Export */}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={exportMarkdown}
-              disabled={messages.length === 0}
-              className="text-zinc-400 hover:text-emerald-400 gap-1.5"
-              title="导出 Markdown"
-            >
-              <Download className="h-4 w-4" />
-            </Button>
+            {mainMode === 'chat' && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={exportMarkdown}
+                disabled={messages.length === 0}
+                className="text-zinc-400 hover:text-emerald-400 gap-1.5"
+                title="导出 Markdown"
+              >
+                <Download className="h-4 w-4" />
+              </Button>
+            )}
             {/* New Chat */}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={newChat}
-              className="text-zinc-400 hover:text-emerald-400 gap-1.5"
-            >
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">新对话</span>
-            </Button>
+            {mainMode === 'chat' && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={newChat}
+                className="text-zinc-400 hover:text-emerald-400 gap-1.5"
+              >
+                <Plus className="h-4 w-4" />
+                <span className="hidden sm:inline">新对话</span>
+              </Button>
+            )}
             {/* Clear */}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={clearChat}
-              className="text-zinc-400 hover:text-red-400 gap-1.5"
-              disabled={messages.length === 0}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            {mainMode === 'chat' && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={clearChat}
+                className="text-zinc-400 hover:text-red-400 gap-1.5"
+                disabled={messages.length === 0}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            )}
           </div>
         </div>
       </div>
 
       <div className="flex h-[calc(100vh-3.75rem)]">
-        {/* ============ History Sidebar ============ */}
+        {/* ============ History Sidebar (chat mode only) ============ */}
+        {mainMode === 'chat' && (
         <div className={`${showHistory ? 'translate-x-0' : '-translate-x-full'} fixed lg:relative z-20 lg:z-auto w-72 lg:w-72 h-[calc(100vh-3.75rem)] bg-zinc-900 border-r border-zinc-800 transition-transform duration-300 overflow-hidden flex flex-col shrink-0`}>
           {/* History Header */}
           <div className="p-3 border-b border-zinc-800 space-y-2">
@@ -1032,9 +1203,10 @@ export default function AdminAIAssistantPage() {
             )}
           </div>
         </div>
+        )}
 
         {/* History overlay for mobile */}
-        {showHistory && (
+        {mainMode === 'chat' && showHistory && (
           <div
             className="fixed inset-0 bg-black/50 z-10 lg:hidden"
             onClick={() => setShowHistory(false)}
@@ -1042,6 +1214,7 @@ export default function AdminAIAssistantPage() {
         )}
 
         {/* ============ Chat Panel ============ */}
+        {mainMode === 'chat' && (
         <div className="flex-1 flex flex-col min-w-0">
           {/* Chat Messages */}
           <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
@@ -1200,6 +1373,237 @@ export default function AdminAIAssistantPage() {
             </div>
           </div>
         </div>
+        )}
+
+        {/* ============ Image Generation Panel ============ */}
+        {mainMode === 'image' && (
+          <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+            <div className="flex-1 overflow-y-auto p-4 md:p-6">
+              <div className="max-w-4xl mx-auto space-y-5">
+                {/* Generator */}
+                <div className="p-4 md:p-5 rounded-xl bg-zinc-800/40 border border-zinc-700/50 space-y-4">
+                  <div className="flex items-center gap-2 text-sm font-medium text-zinc-200">
+                    <Wand2 className="h-4 w-4 text-emerald-400" />
+                    图像生成
+                    <span className="ml-auto text-[10px] font-normal text-zinc-500">
+                      模型：{settings.modelConfigs.image.model || '未配置（请在"设置 → 模型配置"中配置图像模型）'}
+                    </span>
+                  </div>
+                  <Textarea
+                    value={imagePrompt}
+                    onChange={(e) => setImagePrompt(e.target.value)}
+                    placeholder="描述你想生成的图片，例如：一只在月光下的小猫，水彩画风格"
+                    rows={3}
+                    className="bg-zinc-800 border-zinc-700 text-white text-sm"
+                  />
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-2">
+                      <Label className="text-zinc-400 text-xs">尺寸</Label>
+                      <Select value={imageSize} onValueChange={setImageSize}>
+                        <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white h-8 w-40 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="bg-zinc-900 border-zinc-800">
+                          {imageSizeOptions.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value} className="text-white">
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Label className="text-zinc-400 text-xs">数量</Label>
+                      <Select value={String(imageCount)} onValueChange={(v) => setImageCount(parseInt(v, 10))}>
+                        <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white h-8 w-20 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="bg-zinc-900 border-zinc-800">
+                          {[1, 2, 3, 4].map((num) => (
+                            <SelectItem key={num} value={String(num)} className="text-white">
+                              {num} 张
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <Button
+                      onClick={generateImages}
+                      disabled={!imagePrompt.trim() || imageLoading}
+                      className="ml-auto bg-emerald-600 hover:bg-emerald-700 text-white gap-2"
+                    >
+                      {imageLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
+                      {imageLoading ? '生成中...' : '生成图片'}
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Loading placeholders */}
+                {imageLoading && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {Array.from({ length: imageCount }).map((_, i) => (
+                      <div
+                        key={i}
+                        className="aspect-square rounded-xl bg-zinc-800/60 border border-zinc-700/50 animate-pulse flex items-center justify-center"
+                      >
+                        <Loader2 className="h-6 w-6 text-zinc-600 animate-spin" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Gallery */}
+                {generatedImages.length > 0 ? (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-semibold text-zinc-300">生成结果（{generatedImages.length}）</h3>
+                      <button
+                        onClick={() => setGeneratedImages([])}
+                        className="text-xs text-zinc-500 hover:text-red-400 flex items-center gap-1 transition-colors"
+                      >
+                        <Trash2 className="h-3 w-3" /> 清空
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {generatedImages.map((img) => (
+                        <div key={img.url} className="rounded-xl bg-zinc-800/60 border border-zinc-700/50 overflow-hidden">
+                          <div className="aspect-square bg-zinc-900 overflow-hidden">
+                            <img src={img.url} alt={img.prompt} className="w-full h-full object-cover" />
+                          </div>
+                          <div className="p-3 space-y-2">
+                            <p className="text-xs text-zinc-400 line-clamp-2" title={img.prompt}>{img.prompt}</p>
+                            <div className="flex items-center gap-1.5 text-[10px] text-zinc-600">
+                              <span>{img.size}</span>
+                              <span>·</span>
+                              <span>{new Date(img.createdAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => copyImageUrl(img.url, true)}
+                                className="h-7 px-2 text-xs text-zinc-400 hover:text-emerald-400 gap-1"
+                                title="复制 Markdown，可直接粘贴到文章中"
+                              >
+                                <Copy className="h-3 w-3" /> 插入文章
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => copyImageUrl(img.url, false)}
+                                className="h-7 px-2 text-xs text-zinc-400 hover:text-zinc-200 gap-1"
+                                title="复制图片链接"
+                              >
+                                <Link className="h-3 w-3" /> 链接
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => downloadImage(img.url)}
+                                className="h-7 px-2 ml-auto text-xs text-zinc-400 hover:text-zinc-200 gap-1"
+                                title="下载图片"
+                              >
+                                <Download className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : !imageLoading && (
+                  <div className="text-center py-12">
+                    <div className="w-14 h-14 rounded-2xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center mx-auto mb-3">
+                      <ImageIcon className="h-7 w-7 text-violet-400" />
+                    </div>
+                    <p className="text-sm text-zinc-400">输入提示词，开始生成图片</p>
+                    <p className="text-xs text-zinc-600 mt-1">生成的图片会保存到媒体库 uploads/ai/ 目录，可一键插入文章</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ============ Vision Understanding Panel ============ */}
+        {mainMode === 'vision' && (
+          <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+            <div className="flex-1 overflow-y-auto p-4 md:p-6">
+              <div className="max-w-3xl mx-auto space-y-5">
+                <div className="p-4 md:p-5 rounded-xl bg-zinc-800/40 border border-zinc-700/50 space-y-4">
+                  <div className="flex items-center gap-2 text-sm font-medium text-zinc-200">
+                    <Eye className="h-4 w-4 text-emerald-400" />
+                    图像理解
+                    <span className="ml-auto text-[10px] font-normal text-zinc-500">
+                      模型：{settings.modelConfigs.vision.model || '未配置（请在"设置 → 模型配置"中配置视觉模型）'}
+                    </span>
+                  </div>
+
+                  {/* Upload area */}
+                  <label className="cursor-pointer block">
+                    <input type="file" accept="image/*" onChange={handleVisionFileChange} className="hidden" />
+                    {visionImage ? (
+                      <div className="relative rounded-lg overflow-hidden border border-zinc-700 bg-zinc-900 flex items-center justify-center">
+                        <img src={visionImage} alt="待分析图片" className="max-h-64 object-contain" />
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setVisionImage(null);
+                            setVisionResult('');
+                          }}
+                          className="absolute top-2 right-2 p-1 rounded-full bg-black/60 hover:bg-black/80 text-zinc-300 transition-colors"
+                          title="移除图片"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border-2 border-dashed border-zinc-700 hover:border-emerald-500/50 transition-colors p-8 text-center">
+                        <Upload className="h-8 w-8 text-zinc-600 mx-auto mb-2" />
+                        <p className="text-sm text-zinc-400">点击上传图片</p>
+                        <p className="text-[10px] text-zinc-600 mt-1">支持 JPG/PNG/WebP，最大 10MB</p>
+                      </div>
+                    )}
+                  </label>
+
+                  <Textarea
+                    value={visionPrompt}
+                    onChange={(e) => setVisionPrompt(e.target.value)}
+                    placeholder="想了解这张图片的什么？（留空则自动生成完整描述）"
+                    rows={2}
+                    className="bg-zinc-800 border-zinc-700 text-white text-sm"
+                  />
+
+                  <Button
+                    onClick={understandImage}
+                    disabled={!visionImage || visionLoading}
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white gap-2"
+                  >
+                    {visionLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+                    {visionLoading ? '分析中...' : '开始分析'}
+                  </Button>
+                </div>
+
+                {/* Vision result */}
+                {visionResult && (
+                  <div className="p-4 rounded-xl bg-zinc-800/60 border border-zinc-700/50">
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-sm font-semibold text-zinc-300">分析结果</h3>
+                      <button
+                        onClick={() => copyMessage(visionResult)}
+                        className="text-xs text-zinc-500 hover:text-emerald-400 flex items-center gap-1 transition-colors"
+                      >
+                        <Copy className="h-3 w-3" /> 复制
+                      </button>
+                    </div>
+                    <div className="text-sm text-zinc-300 leading-relaxed whitespace-pre-wrap">{visionResult}</div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ============ Settings Panel ============ */}
         <div className={`${showSettings ? 'translate-x-0' : 'translate-x-full'} fixed lg:relative right-0 z-20 lg:z-auto w-80 lg:w-80 xl:w-96 h-[calc(100vh-3.75rem)] bg-zinc-900 border-l border-zinc-800 transition-transform duration-300 overflow-y-auto shrink-0`}>
@@ -1405,8 +1809,18 @@ export default function AdminAIAssistantPage() {
                 />
 
                 <ModelConfigSection
-                  title="视觉模型（图像理解）"
+                  title="图像模型（图像生成）"
                   icon={ImageIcon}
+                  config={settings.modelConfigs.image}
+                  onChange={(config) => setSettings({
+                    ...settings,
+                    modelConfigs: { ...settings.modelConfigs, image: config },
+                  })}
+                />
+
+                <ModelConfigSection
+                  title="视觉模型（图像理解）"
+                  icon={Eye}
                   config={settings.modelConfigs.vision}
                   onChange={(config) => setSettings({
                     ...settings,
@@ -1415,22 +1829,12 @@ export default function AdminAIAssistantPage() {
                 />
 
                 <ModelConfigSection
-                  title="语音识别（ASR）"
+                  title="语音模型（ASR/TTS）"
                   icon={Mic}
-                  config={settings.modelConfigs.asr}
+                  config={settings.modelConfigs.speech}
                   onChange={(config) => setSettings({
                     ...settings,
-                    modelConfigs: { ...settings.modelConfigs, asr: config },
-                  })}
-                />
-
-                <ModelConfigSection
-                  title="语音合成（TTS）"
-                  icon={Volume2}
-                  config={settings.modelConfigs.tts}
-                  onChange={(config) => setSettings({
-                    ...settings,
-                    modelConfigs: { ...settings.modelConfigs, tts: config },
+                    modelConfigs: { ...settings.modelConfigs, speech: config },
                   })}
                 />
               </TabsContent>

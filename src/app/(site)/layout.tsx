@@ -4,6 +4,7 @@ import { VisitTracker } from '@/components/visit-tracker';
 import { LoadingProgressBar } from '@/components/preview/loading-progress-bar';
 import { CookieConsent } from '@/components/preview/cookie-consent';
 import { DemoModeBanner } from '@/components/demo-mode-banner';
+import { AnnouncementBanner } from '@/components/admin/announcement-banner';
 
 export default async function SiteLayout({
   children,
@@ -13,6 +14,8 @@ export default async function SiteLayout({
   // Fetch site config for theme variables
   let themeVars = '';
   let customCss = '';
+  // Shadcn variable overrides derived from the active theme (primary color etc.)
+  let shadcnOverrides = '';
 
   try {
     const [activeTheme, configs] = await Promise.all([
@@ -34,6 +37,19 @@ export default async function SiteLayout({
         if (config.headerStyle) vars.push(`--header-style: ${config.headerStyle}`);
         themeVars = vars.join('; ');
         if (config.customCss) customCss = config.customCss;
+
+        // Map the theme's colors onto the shadcn tokens the UI actually uses.
+        // Injected at :root so Tailwind utilities (bg-primary, ring-ring, ...)
+        // pick the theme color up live during preview and on the site.
+        if (config.primaryColor) {
+          shadcnOverrides += `--primary: ${config.primaryColor}; --sidebar-primary: ${config.primaryColor}; --ring: ${config.primaryColor};`;
+        }
+        if (config.accentColor) {
+          shadcnOverrides += ` --chart-1: ${config.accentColor};`;
+        }
+        if (config.borderRadius !== undefined) {
+          shadcnOverrides += ` --radius: ${config.borderRadius}px;`;
+        }
       } catch {
         // Ignore parse errors
       }
@@ -51,6 +67,7 @@ export default async function SiteLayout({
       // Inject as CSS variable that can be used
       if (!themeVars) themeVars = '';
       themeVars += `; --site-primary: ${color}`;
+      shadcnOverrides += ` --primary: ${color}; --sidebar-primary: ${color}; --ring: ${color};`;
     }
 
     // Apply custom CSS from site config
@@ -70,6 +87,13 @@ export default async function SiteLayout({
           }}
         />
       )}
+      {shadcnOverrides && (
+        <style
+          dangerouslySetInnerHTML={{
+            __html: `:root { ${shadcnOverrides} }`,
+          }}
+        />
+      )}
       {customCss && (
         <style
           dangerouslySetInnerHTML={{
@@ -84,11 +108,15 @@ export default async function SiteLayout({
       >
         跳转到主要内容
       </a>
+      {/* Site-wide announcements (active ones from /api/announcements) */}
+      <AnnouncementBanner />
       <SiteConfigLoader />
       <LoadingProgressBar />
       <DemoModeBanner />
       <VisitTracker />
-      <div id="main-content">
+      {/* site-theme-root: consumes --font-heading / --font-body / --content-width
+          (rules in globals.css) so the active theme visibly changes the site */}
+      <div id="main-content" className="site-theme-root">
         {children}
       </div>
       <CookieConsent />

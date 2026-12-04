@@ -16,6 +16,7 @@ import { useTheme } from 'next-themes';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { NotificationBell } from '@/components/admin/notification-bell';
 import { AnnouncementBanner } from '@/components/admin/announcement-banner';
+import { KeyboardShortcuts, KeyboardShortcutsHint } from '@/components/admin/keyboard-shortcuts';
 
 type ActiveItem = 'dashboard' | 'articles' | 'pages' | 'categories' | 'tags' | 'media' | 'gallery' | 'comments' | 'moments' | 'menus' | 'themes' | 'plugins' | 'users' | 'ai-assistant' | 'profile' | 'settings' | 'trash' | 'friend-links' | 'redirects' | 'import-export' | 'seo' | 'attachments' | 'analytics' | 'api-keys';
 
@@ -346,23 +347,24 @@ export function AdminLayoutInner({ children, activeItem = 'pages' }: AdminLayout
 
   const renderUserSection = () => (
     <div className="p-3 md:p-4 border-t border-zinc-800">
-      <button
-        onClick={() => handleNav('/admin/profile')}
-        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-zinc-800 transition-colors"
-      >
-        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-sm font-bold text-white shrink-0">
-          {session?.user?.name?.[0] || 'A'}
-        </div>
-        <div className="flex-1 min-w-0 text-left">
-          <p className="text-sm font-medium truncate text-white">{session?.user?.name}</p>
-          <div className="flex items-center gap-1.5">
-            {isSuperAdmin && <Shield className="h-3 w-3 text-amber-400" />}
-            <p className="text-xs text-zinc-500 truncate">{roleLabel}</p>
-          </div>
-        </div>
+      <div className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-zinc-800 transition-colors">
         <button
-          onClick={(e) => {
-            e.stopPropagation();
+          onClick={() => handleNav('/admin/profile')}
+          className="flex items-center gap-3 flex-1 min-w-0 text-left"
+        >
+          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-sm font-bold text-white shrink-0">
+            {session?.user?.name?.[0] || 'A'}
+          </div>
+          <div className="flex-1 min-w-0 text-left">
+            <p className="text-sm font-medium truncate text-white">{session?.user?.name}</p>
+            <div className="flex items-center gap-1.5">
+              {isSuperAdmin && <Shield className="h-3 w-3 text-amber-400" />}
+              <p className="text-xs text-zinc-500 truncate">{roleLabel}</p>
+            </div>
+          </div>
+        </button>
+        <button
+          onClick={() => {
             signOut({ callbackUrl: '/admin/login' });
           }}
           className="p-1.5 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-zinc-800 transition-colors shrink-0"
@@ -370,14 +372,16 @@ export function AdminLayoutInner({ children, activeItem = 'pages' }: AdminLayout
         >
           <LogOut className="h-4 w-4" />
         </button>
-      </button>
+      </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
+    <div className="admin-shell min-h-screen bg-zinc-950 text-white">
       {/* Announcement Banner - visible at the very top */}
       <AnnouncementBanner />
+      {/* Global keyboard shortcuts (listener + help dialog) */}
+      <KeyboardShortcuts />
       
       {/* Desktop sidebar - hidden on mobile */}
       <div className="fixed left-0 top-0 bottom-0 w-56 lg:w-64 bg-zinc-900 border-r border-zinc-800 z-40 hidden md:flex flex-col">
@@ -485,6 +489,7 @@ export function AdminLayoutInner({ children, activeItem = 'pages' }: AdminLayout
           
           {/* Right actions */}
           <div className="flex items-center gap-2">
+            <KeyboardShortcutsHint />
             <Button
               variant="ghost"
               size="icon"
@@ -514,6 +519,7 @@ export function AdminLayoutInner({ children, activeItem = 'pages' }: AdminLayout
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-1 shrink-0">
+            <KeyboardShortcutsHint className="hidden sm:inline-flex" />
             <Button
               variant="ghost"
               size="icon"

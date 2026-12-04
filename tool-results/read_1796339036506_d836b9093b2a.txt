@@ -1,0 +1,684 @@
+     1→'use client';
+     2→
+     3→import { motion, AnimatePresence } from 'framer-motion';
+     4→import { Menu, X, Sun, Moon, Monitor, ChevronRight, Search, LogIn, Check, User, FileText, Settings, LogOut, LayoutDashboard } from 'lucide-react';
+     5→import { useState, useEffect, useCallback } from 'react';
+     6→import { useTheme } from 'next-themes';
+     7→import { useRouter, usePathname } from 'next/navigation';
+     8→import { useSession, signOut } from 'next-auth/react';
+     9→import { Button } from '@/components/ui/button';
+    10→import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+    11→import {
+    12→  Dialog,
+    13→  DialogContent,
+    14→  DialogHeader,
+    15→  DialogTitle,
+    16→} from '@/components/ui/dialog';
+    17→import { Input } from '@/components/ui/input';
+    18→import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+    19→import {
+    20→  DropdownMenu,
+    21→  DropdownMenuContent,
+    22→  DropdownMenuItem,
+    23→  DropdownMenuSeparator,
+    24→  DropdownMenuTrigger,
+    25→  DropdownMenuLabel,
+    26→} from '@/components/ui/dropdown-menu';
+    27→import { Badge } from '@/components/ui/badge';
+    28→import { Separator } from '@/components/ui/separator';
+    29→
+    30→interface NavLink {
+    31→  label: string;
+    32→  href: string;
+    33→  target?: string;
+    34→  children?: NavLink[];
+    35→}
+    36→
+    37→interface SiteHeaderProps {
+    38→  onEditClick?: () => void;
+    39→}
+    40→
+    41→export function SiteHeader({ onEditClick }: SiteHeaderProps) {
+    42→  const [mobileOpen, setMobileOpen] = useState(false);
+    43→  const [searchOpen, setSearchOpen] = useState(false);
+    44→  const [searchQuery, setSearchQuery] = useState('');
+    45→  const [scrolled, setScrolled] = useState(false);
+    46→  const { theme, setTheme, resolvedTheme } = useTheme();
+    47→  const router = useRouter();
+    48→  const pathname = usePathname();
+    49→  const { data: session } = useSession();
+    50→  const [siteName, setSiteName] = useState('智领科技');
+    51→  const [siteLogoUrl, setSiteLogoUrl] = useState('');
+    52→  const [navLinks, setNavLinks] = useState<NavLink[]>([
+    53→    { label: '首页', href: '/' },
+    54→    { label: '博客', href: '/blog' },
+    55→    { label: '瞬间', href: '/moments' },
+    56→  ]);
+    57→  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+    58→
+    59→  // Track scroll for header effects
+    60→  useEffect(() => {
+    61→    const handleScroll = () => {
+    62→      setScrolled(window.scrollY > 10);
+    63→    };
+    64→    window.addEventListener('scroll', handleScroll, { passive: true });
+    65→    handleScroll();
+    66→    return () => window.removeEventListener('scroll', handleScroll);
+    67→  }, []);
+    68→
+    69→  // Load site config for name and logo
+    70→  useEffect(() => {
+    71→    async function loadConfig() {
+    72→      try {
+    73→        const res = await fetch('/api/site-config');
+    74→        if (res.ok) {
+    75→          const data = await res.json();
+    76→          if (data.site_name) setSiteName(data.site_name);
+    77→          if (data.site_logo_url) setSiteLogoUrl(data.site_logo_url);
+    78→        }
+    79→      } catch {
+    80→        // Keep defaults
+    81→      }
+    82→    }
+    83→    loadConfig();
+    84→  }, []);
+    85→
+    86→  // Load navigation from menu database (main-nav or primary), fallback to pages
+    87→  useEffect(() => {
+    88→    async function loadNav() {
+    89→      try {
+    90→        // First, try loading from the menus API
+    91→        const menusRes = await fetch('/api/menus');
+    92→        if (menusRes.ok) {
+    93→          const menus = await menusRes.json();
+    94→          // Find the primary menu (main-nav, primary, header, or first one)
+    95→          const primaryMenu = menus.find((m: { slug: string }) => 
+    96→            ['main-nav', 'primary', 'header', 'main', 'navigation', 'top-nav'].includes(m.slug)
+    97→          ) || menus[0];
+    98→          
+    99→          if (primaryMenu && primaryMenu.items && primaryMenu.items.length > 0) {
+   100→            const menuLinks: NavLink[] = primaryMenu.items.map((item: { label: string; url: string; target?: string; children?: { label: string; url: string; target?: string }[] }) => ({
+   101→              label: item.label,
+   102→              href: item.url,
+   103→              target: item.target,
+   104→              children: item.children?.map((child: { label: string; url: string; target?: string }) => ({
+   105→                label: child.label,
+   106→                href: child.url,
+   107→                target: child.target,
+   108→              })),
+   109→            }));
+   110→            setNavLinks(menuLinks);
+   111→            return;
+   112→          }
+   113→        }
+   114→        
+   115→        // Fallback: load from published pages
+   116→        const res = await fetch('/api/pages');
+   117→        if (!res.ok) return;
+   118→        const pages = await res.json();
+   119→        const publishedPages = pages
+   120→          .filter((p: { published: boolean; slug: string; parentId: string | null }) => p.published && p.slug !== 'home' && !p.parentId)
+   121→          .map((p: { title: string; slug: string }) => ({
+   122→            label: p.title.replace(/^智领科技\s*[-–—]\s*/, ''),
+   123→            href: `/${p.slug}`,
+   124→          }));
+   125→        if (publishedPages.length > 0) {
+   126→          setNavLinks([
+   127→            { label: '首页', href: '/' },
+   128→            { label: '博客', href: '/blog' },
+   129→            { label: '瞬间', href: '/moments' },
+   130→            ...publishedPages.slice(0, 4),
+   131→          ]);
+   132→        }
+   133→      } catch {
+   134→        // Keep default nav
+   135→      }
+   136→    }
+   137→    loadNav();
+   138→  }, []);
+   139→
+   140→  // Command+K shortcut to open search
+   141→  useEffect(() => {
+   142→    function handleKeyDown(e: KeyboardEvent) {
+   143→      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+   144→        e.preventDefault();
+   145→        setSearchOpen(true);
+   146→      }
+   147→    }
+   148→    document.addEventListener('keydown', handleKeyDown);
+   149→    return () => document.removeEventListener('keydown', handleKeyDown);
+   150→  }, []);
+   151→
+   152→  const handleSearchSubmit = useCallback((e: React.FormEvent) => {
+   153→    e.preventDefault();
+   154→    if (searchQuery.trim()) {
+   155→      setSearchOpen(false);
+   156→      router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
+   157→    }
+   158→  }, [searchQuery, router]);
+   159→
+   160→  const handleNavClick = useCallback((href: string) => {
+   161→    if (href.startsWith('#')) {
+   162→      const el = document.querySelector(href);
+   163→      if (el) {
+   164→        el.scrollIntoView({ behavior: 'smooth' });
+   165→        return;
+   166→      }
+   167→    }
+   168→    setMobileOpen(false);
+   169→  }, []);
+   170→
+   171→  const isActive = useCallback((href: string) => {
+   172→    if (href === '/') return pathname === '/';
+   173→    return pathname.startsWith(href);
+   174→  }, [pathname]);
+   175→
+   176→  const LogoElement = siteLogoUrl ? (
+   177→    <img src={siteLogoUrl} alt={siteName} className="w-8 h-8 rounded-lg object-contain transition-transform duration-300" />
+   178→  ) : (
+   179→    <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center transition-transform duration-300">
+   180→      <span className="text-white font-bold text-sm">{siteName[0]}</span>
+   181→    </div>
+   182→  );
+   183→
+   184→  const isLoggedIn = !!session?.user;
+   185→  const userName = (session?.user as { name?: string })?.name || '';
+   186→  const userImage = (session?.user as { image?: string })?.image || '';
+   187→  const userRole = (session?.user as { role?: string })?.role || '';
+   188→  const userEmail = (session?.user as { email?: string })?.email || '';
+   189→
+   190→  const roleLabels: Record<string, string> = {
+   191→    superadmin: '超级管理员',
+   192→    admin: '管理员',
+   193→    editor: '编辑',
+   194→    author: '作者',
+   195→    reader: '读者',
+   196→    contributor: '贡献者',
+   197→  };
+   198→
+   199→  const isAdminRole = ['superadmin', 'admin', 'editor'].includes(userRole);
+   200→  const canEdit = ['superadmin', 'admin', 'editor', 'author', 'contributor'].includes(userRole);
+   201→
+   202→  return (
+   203→    <header
+   204→      className={`sticky top-0 z-50 w-full transition-all duration-500 ease-out ${
+   205→        scrolled
+   206→          ? 'bg-background/80 backdrop-blur-xl shadow-md border-b border-border/50'
+   207→          : 'bg-background/60 backdrop-blur-lg border-b border-border/30'
+   208→      }`}
+   209→    >
+   210→      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+   211→        <div className={`flex items-center justify-between transition-all duration-500 ease-out ${
+   212→          scrolled ? 'h-12 md:h-14' : 'h-14 md:h-16'
+   213→        }`}>
+   214→          {/* Logo - slight scale on scroll */}
+   215→          <a href="/" className="flex items-center gap-2.5 shrink-0 group">
+   216→            <div className={`transition-transform duration-500 ${scrolled ? 'scale-90' : 'scale-100'}`}>
+   217→              {LogoElement}
+   218→            </div>
+   219→            <span className={`font-bold tracking-tight transition-all duration-500 ${
+   220→              scrolled ? 'text-base md:text-lg' : 'text-lg md:text-xl'
+   221→            }`}>
+   222→              {siteName}
+   223→            </span>
+   224→          </a>
+   225→
+   226→          {/* Desktop navigation */}
+   227→          <nav className="hidden md:flex items-center gap-1">
+   228→            {isLoggedIn && (
+   229→              <a
+   230→                href="/user"
+   231→                className="relative px-3 py-1.5 text-sm font-medium transition-colors rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50"
+   232→              >
+   233→                用户中心
+   234→              </a>
+   235→            )}
+   236→            {navLinks.map((link) => (
+   237→              link.children && link.children.length > 0 ? (
+   238→                <div
+   239→                  key={link.href}
+   240→                  className="relative"
+   241→                  onMouseEnter={() => setOpenDropdown(link.href)}
+   242→                  onMouseLeave={() => setOpenDropdown(null)}
+   243→                >
+   244→                  <a
+   245→                    href={link.href}
+   246→                    onClick={(e) => {
+   247→                      if (link.href.startsWith('#')) {
+   248→                        e.preventDefault();
+   249→                        handleNavClick(link.href);
+   250→                      }
+   251→                    }}
+   252→                    className={`relative px-3 py-1.5 text-sm font-medium transition-colors rounded-md flex items-center gap-1 ${
+   253→                      isActive(link.href)
+   254→                        ? 'text-foreground'
+   255→                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+   256→                    }`}
+   257→                  >
+   258→                    {link.label}
+   259→                    <ChevronRight className={`h-3 w-3 transition-transform ${openDropdown === link.href ? 'rotate-90' : ''}`} />
+   260→                    {isActive(link.href) && (
+   261→                      <motion.div
+   262→                        layoutId="activeNav"
+   263→                        className="absolute bottom-0 left-1.5 right-1.5 h-[2px] bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full"
+   264→                        transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+   265→                      />
+   266→                    )}
+   267→                  </a>
+   268→                  {openDropdown === link.href && (
+   269→                    <div className="absolute top-full left-0 mt-1 w-48 bg-popover border border-border rounded-lg shadow-lg py-1 z-50">
+   270→                      {link.children.map((child) => (
+   271→                        <a
+   272→                          key={child.href}
+   273→                          href={child.href}
+   274→                          target={child.target === '_blank' ? '_blank' : undefined}
+   275→                          rel={child.target === '_blank' ? 'noopener noreferrer' : undefined}
+   276→                          className="block px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+   277→                        >
+   278→                          {child.label}
+   279→                        </a>
+   280→                      ))}
+   281→                    </div>
+   282→                  )}
+   283→                </div>
+   284→              ) : (
+   285→                <a
+   286→                  key={link.href}
+   287→                  href={link.href}
+   288→                  target={link.target === '_blank' ? '_blank' : undefined}
+   289→                  rel={link.target === '_blank' ? 'noopener noreferrer' : undefined}
+   290→                  onClick={(e) => {
+   291→                    if (link.href.startsWith('#')) {
+   292→                      e.preventDefault();
+   293→                      handleNavClick(link.href);
+   294→                    }
+   295→                  }}
+   296→                  className={`relative px-3 py-1.5 text-sm font-medium transition-colors rounded-md ${
+   297→                    isActive(link.href)
+   298→                      ? 'text-foreground'
+   299→                      : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+   300→                  }`}
+   301→                >
+   302→                  {link.label}
+   303→                  {isActive(link.href) && (
+   304→                    <motion.div
+   305→                      layoutId="activeNav"
+   306→                      className="absolute bottom-0 left-1.5 right-1.5 h-[2px] bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full"
+   307→                      transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+   308→                    />
+   309→                  )}
+   310→                </a>
+   311→              )
+   312→            ))}
+   313→          </nav>
+   314→
+   315→          {/* Right side controls */}
+   316→          <div className="flex items-center gap-1 sm:gap-1.5">
+   317→            {onEditClick && canEdit && (
+   318→              <Button
+   319→                variant="ghost"
+   320→                size="sm"
+   321→                onClick={onEditClick}
+   322→                className="hidden sm:flex gap-1.5 text-muted-foreground hover:text-foreground"
+   323→              >
+   324→                编辑
+   325→              </Button>
+   326→            )}
+   327→            {/* Search button */}
+   328→            <Button
+   329→              variant="ghost"
+   330→              size="icon"
+   331→              onClick={() => setSearchOpen(true)}
+   332→              className="h-8 w-8 md:h-9 md:w-9"
+   333→              aria-label="搜索"
+   334→            >
+   335→              <Search className="h-4 w-4" />
+   336→            </Button>
+   337→            {/* Shortcut hint on desktop */}
+   338→            <button
+   339→              onClick={() => setSearchOpen(true)}
+   340→              className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground border border-border/60 rounded-md hover:bg-muted/50 transition-colors"
+   341→            >
+   342→              <Search className="h-3 w-3" />
+   343→              <span>搜索</span>
+   344→              <kbd className="ml-1 pointer-events-none inline-flex h-5 select-none items-center gap-0.5 rounded border border-border/60 bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
+   345→                ⌘K
+   346→              </kbd>
+   347→            </button>
+   348→            {/* Theme toggle - 3 mode: light/dark/system */}
+   349→            <DropdownMenu>
+   350→              <DropdownMenuTrigger asChild>
+   351→                <Button
+   352→                  variant="ghost"
+   353→                  size="icon"
+   354→                  className="h-8 w-8 md:h-9 md:w-9 relative"
+   355→                  aria-label="切换主题"
+   356→                >
+   357→                  {resolvedTheme ? (
+   358→                    <>
+   359→                      <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
+   360→                      <Moon className="absolute h-4 w-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
+   361→                    </>
+   362→                  ) : (
+   363→                    <Sun className="h-4 w-4" />
+   364→                  )}
+   365→                </Button>
+   366→              </DropdownMenuTrigger>
+   367→              <DropdownMenuContent align="end" className="w-36">
+   368→                <DropdownMenuItem
+   369→                  onClick={() => setTheme('light')}
+   370→                  className={resolvedTheme === 'light' && theme !== 'system' ? 'bg-muted' : ''}
+   371→                >
+   372→                  <Sun className="h-4 w-4 mr-2" />
+   373→                  浅色
+   374→                  {resolvedTheme === 'light' && theme !== 'system' && <Check className="h-3 w-3 ml-auto" />}
+   375→                </DropdownMenuItem>
+   376→                <DropdownMenuItem
+   377→                  onClick={() => setTheme('dark')}
+   378→                  className={resolvedTheme === 'dark' && theme !== 'system' ? 'bg-muted' : ''}
+   379→                >
+   380→                  <Moon className="h-4 w-4 mr-2" />
+   381→                  深色
+   382→                  {resolvedTheme === 'dark' && theme !== 'system' && <Check className="h-3 w-3 ml-auto" />}
+   383→                </DropdownMenuItem>
+   384→                <DropdownMenuItem
+   385→                  onClick={() => setTheme('system')}
+   386→                  className={theme === 'system' ? 'bg-muted' : ''}
+   387→                >
+   388→                  <Monitor className="h-4 w-4 mr-2" />
+   389→                  跟随系统
+   390→                  {theme === 'system' && <Check className="h-3 w-3 ml-auto" />}
+   391→                </DropdownMenuItem>
+   392→              </DropdownMenuContent>
+   393→            </DropdownMenu>
+   394→
+   395→            {/* User avatar / login button - Enhanced dropdown */}
+   396→            {isLoggedIn ? (
+   397→              <DropdownMenu>
+   398→                <DropdownMenuTrigger asChild>
+   399→                  <Button variant="ghost" className="h-8 md:h-9 rounded-full px-1.5 gap-2 hover:bg-muted/50">
+   400→                    <Avatar className="h-6 w-6 md:h-7 md:w-7 ring-1 ring-border/50">
+   401→                      {userImage ? (
+   402→                        <AvatarImage src={userImage} alt={userName} />
+   403→                      ) : (
+   404→                        <AvatarFallback className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] md:text-xs font-bold">
+   405→                          {userName?.[0]?.toUpperCase() || 'U'}
+   406→                        </AvatarFallback>
+   407→                      )}
+   408→                    </Avatar>
+   409→                    <span className="hidden md:inline text-sm font-medium max-w-[80px] truncate">{userName}</span>
+   410→                  </Button>
+   411→                </DropdownMenuTrigger>
+   412→                <DropdownMenuContent align="end" className="w-56 p-0 overflow-hidden">
+   413→                  {/* User profile header */}
+   414→                  <div className="bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-transparent p-4 border-b border-border/40">
+   415→                    <div className="flex items-center gap-3">
+   416→                      <Avatar className="h-10 w-10 ring-2 ring-emerald-500/20">
+   417→                        {userImage ? (
+   418→                          <AvatarImage src={userImage} alt={userName} />
+   419→                        ) : (
+   420→                          <AvatarFallback className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-sm font-bold">
+   421→                            {userName?.[0]?.toUpperCase() || 'U'}
+   422→                          </AvatarFallback>
+   423→                        )}
+   424→                      </Avatar>
+   425→                      <div className="min-w-0">
+   426→                        <p className="text-sm font-semibold truncate">{userName}</p>
+   427→                        {userEmail && (
+   428→                          <p className="text-[11px] text-muted-foreground truncate">{userEmail}</p>
+   429→                        )}
+   430→                      </div>
+   431→                    </div>
+   432→                    {userRole && (
+   433→                      <Badge className="mt-2 text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
+   434→                        {roleLabels[userRole] || userRole}
+   435→                      </Badge>
+   436→                    )}
+   437→                  </div>
+   438→
+   439→                  <div className="p-1.5">
+   440→                    <DropdownMenuItem onClick={() => router.push('/user')} className="gap-2.5 py-2 cursor-pointer">
+   441→                      <User className="h-4 w-4 text-muted-foreground" />
+   442→                      用户中心
+   443→                    </DropdownMenuItem>
+   444→                    {isAdminRole && (
+   445→                      <DropdownMenuItem onClick={() => router.push('/admin/dashboard')} className="gap-2.5 py-2 cursor-pointer">
+   446→                        <LayoutDashboard className="h-4 w-4 text-muted-foreground" />
+   447→                        管理后台
+   448→                      </DropdownMenuItem>
+   449→                    )}
+   450→                    <DropdownMenuItem onClick={() => router.push('/user?tab=articles')} className="gap-2.5 py-2 cursor-pointer">
+   451→                      <FileText className="h-4 w-4 text-muted-foreground" />
+   452→                      我的文章
+   453→                    </DropdownMenuItem>
+   454→                    <DropdownMenuItem onClick={() => router.push('/user?tab=profile')} className="gap-2.5 py-2 cursor-pointer">
+   455→                      <Settings className="h-4 w-4 text-muted-foreground" />
+   456→                      个人资料
+   457→                    </DropdownMenuItem>
+   458→                  </div>
+   459→
+   460→                  <Separator className="!mt-0" />
+   461→
+   462→                  <div className="p-1.5">
+   463→                    <DropdownMenuItem
+   464→                      onClick={async () => {
+   465→                        await signOut({ redirect: false });
+   466→                        router.push('/');
+   467→                      }}
+   468→                      className="gap-2.5 py-2 cursor-pointer text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+   469→                    >
+   470→                      <LogOut className="h-4 w-4" />
+   471→                      退出登录
+   472→                    </DropdownMenuItem>
+   473→                  </div>
+   474→                </DropdownMenuContent>
+   475→              </DropdownMenu>
+   476→            ) : (
+   477→              <Button
+   478→                variant="ghost"
+   479→                size="sm"
+   480→                className="h-8 md:h-9 gap-1.5 text-muted-foreground hover:text-foreground"
+   481→                onClick={() => router.push('/login')}
+   482→                aria-label="登录"
+   483→              >
+   484→                <LogIn className="h-4 w-4" />
+   485→                <span className="hidden sm:inline text-sm">登录</span>
+   486→              </Button>
+   487→            )}
+   488→
+   489→            {/* Mobile menu - Sheet drawer */}
+   490→            <div className="md:hidden">
+   491→              <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+   492→                <SheetTrigger asChild>
+   493→                  <Button variant="ghost" size="icon" className="h-8 w-8">
+   494→                    <Menu className="h-5 w-5" />
+   495→                  </Button>
+   496→                </SheetTrigger>
+   497→                <SheetContent side="right" className="w-[300px] sm:w-[350px] p-0">
+   498→                  <SheetTitle className="sr-only">导航菜单</SheetTitle>
+   499→                  <div className="flex flex-col h-full">
+   500→                    {/* Header */}
+   501→                    <div className="flex items-center justify-between p-4 border-b">
+   502→                      <div className="flex items-center gap-2">
+   503→                        {LogoElement}
+   504→                        <span className="font-bold text-lg">{siteName}</span>
+   505→                      </div>
+   506→                    </div>
+   507→
+   508→                    {/* User info in mobile menu */}
+   509→                    {isLoggedIn && (
+   510→                      <div className="p-4 border-b bg-gradient-to-br from-emerald-500/5 to-transparent">
+   511→                        <div className="flex items-center gap-3">
+   512→                          <Avatar className="h-11 w-11 ring-2 ring-emerald-500/20">
+   513→                            {userImage ? (
+   514→                              <AvatarImage src={userImage} alt={userName} />
+   515→                            ) : (
+   516→                              <AvatarFallback className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-sm font-bold">
+   517→                                {userName?.[0]?.toUpperCase() || 'U'}
+   518→                              </AvatarFallback>
+   519→                            )}
+   520→                          </Avatar>
+   521→                          <div className="min-w-0 flex-1">
+   522→                            <p className="font-medium text-sm">{userName}</p>
+   523→                            <div className="flex items-center gap-2">
+   524→                              {userRole && (
+   525→                                <Badge className="text-[9px] h-4 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 px-1.5">
+   526→                                  {roleLabels[userRole] || userRole}
+   527→                                </Badge>
+   528→                              )}
+   529→                              <button
+   530→                                onClick={() => { router.push('/user'); setMobileOpen(false); }}
+   531→                                className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline"
+   532→                              >
+   533→                                用户中心
+   534→                              </button>
+   535→                              {isAdminRole && (
+   536→                                <button
+   537→                                  onClick={() => { router.push('/admin/dashboard'); setMobileOpen(false); }}
+   538→                                  className="text-xs text-muted-foreground hover:underline"
+   539→                                >
+   540→                                  管理后台
+   541→                                </button>
+   542→                              )}
+   543→                            </div>
+   544→                          </div>
+   545→                        </div>
+   546→                      </div>
+   547→                    )}
+   548→
+   549→                    {/* Navigation links */}
+   550→                    <nav className="flex-1 p-3">
+   551→                      <div className="space-y-0.5">
+   552→                        {navLinks.map((link) => (
+   553→                          <a
+   554→                            key={link.href}
+   555→                            href={link.href}
+   556→                            onClick={(e) => {
+   557→                              if (link.href.startsWith('#')) {
+   558→                                e.preventDefault();
+   559→                                handleNavClick(link.href);
+   560→                              } else {
+   561→                                setMobileOpen(false);
+   562→                              }
+   563→                            }}
+   564→                            className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+   565→                              isActive(link.href)
+   566→                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+   567→                                : 'hover:bg-muted'
+   568→                            }`}
+   569→                          >
+   570→                            {link.label}
+   571→                            {isActive(link.href) && (
+   572→                              <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+   573→                            )}
+   574→                            <ChevronRight className={`h-4 w-4 text-muted-foreground ${isActive(link.href) ? 'hidden' : ''}`} />
+   575→                          </a>
+   576→                        ))}
+   577→                        {isLoggedIn && (
+   578→                          <a
+   579→                            href="/user"
+   580→                            onClick={() => setMobileOpen(false)}
+   581→                            className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${isActive('/user') ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'hover:bg-muted'}`}
+   582→                          >
+   583→                            用户中心
+   584→                            {isActive('/user') ? <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+   585→                          </a>
+   586→                        )}
+   587→                        {onEditClick && canEdit && (
+   588→                          <a
+   589→                            onClick={(e) => { e.preventDefault(); onEditClick(); setMobileOpen(false); }}
+   590→                            className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-muted transition-colors cursor-pointer"
+   591→                          >
+   592→                            编辑网站
+   593→                            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+   594→                          </a>
+   595→                        )}
+   596→                      </div>
+   597→                    </nav>
+   598→
+   599→                    {/* Footer */}
+   600→                    <div className="p-4 border-t space-y-2">
+   601→                      <div className="space-y-1">
+   602→                      <p className="text-xs text-muted-foreground px-3 mb-1.5">主题</p>
+   603→                      <button onClick={() => setTheme('light')} className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm transition-colors rounded-lg ${resolvedTheme === 'light' && theme !== 'system' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'hover:bg-muted'}`}>
+   604→                        <Sun className="h-4 w-4" />浅色{resolvedTheme === 'light' && theme !== 'system' && <Check className="h-3.5 w-3.5 ml-auto" />}
+   605→                      </button>
+   606→                      <button onClick={() => setTheme('dark')} className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm transition-colors rounded-lg ${resolvedTheme === 'dark' && theme !== 'system' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'hover:bg-muted'}`}>
+   607→                        <Moon className="h-4 w-4" />深色{resolvedTheme === 'dark' && theme !== 'system' && <Check className="h-3.5 w-3.5 ml-auto" />}
+   608→                      </button>
+   609→                      <button onClick={() => setTheme('system')} className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm transition-colors rounded-lg ${theme === 'system' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'hover:bg-muted'}`}>
+   610→                        <Monitor className="h-4 w-4" />跟随系统{theme === 'system' && <Check className="h-3.5 w-3.5 ml-auto" />}
+   611→                      </button>
+   612→                    </div>
+   613→                      {!isLoggedIn && (
+   614→                        <Button
+   615→                          variant="outline"
+   616→                          className="w-full gap-2"
+   617→                          onClick={() => { router.push('/login'); setMobileOpen(false); }}
+   618→                        >
+   619→                          <LogIn className="h-4 w-4" />
+   620→                          登录
+   621→                        </Button>
+   622→                      )}
+   623→                      {isLoggedIn && (
+   624→                        <Button
+   625→                          variant="outline"
+   626→                          className="w-full gap-2 text-red-600 dark:text-red-400 border-red-500/20 hover:bg-red-500/5"
+   627→                          onClick={async () => {
+   628→                            setMobileOpen(false);
+   629→                            await signOut({ redirect: false });
+   630→                            router.push('/');
+   631→                          }}
+   632→                        >
+   633→                          <LogOut className="h-4 w-4" />
+   634→                          退出登录
+   635→                        </Button>
+   636→                      )}
+   637→                    </div>
+   638→                  </div>
+   639→                </SheetContent>
+   640→              </Sheet>
+   641→            </div>
+   642→          </div>
+   643→        </div>
+   644→      </div>
+   645→
+   646→      {/* Search Dialog */}
+   647→      <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
+   648→        <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden" showCloseButton={false}>
+   649→          <DialogHeader className="sr-only">
+   650→            <DialogTitle>搜索文章</DialogTitle>
+   651→          </DialogHeader>
+   652→          <form onSubmit={handleSearchSubmit}>
+   653→            <div className="flex items-center border-b border-border/60 px-4">
+   654→              <Search className="h-5 w-5 text-muted-foreground shrink-0" />
+   655→              <Input
+   656→                value={searchQuery}
+   657→                onChange={(e) => setSearchQuery(e.target.value)}
+   658→                placeholder="搜索文章..."
+   659→                className="border-0 shadow-none focus-visible:ring-0 h-12 text-base"
+   660→                autoFocus
+   661→              />
+   662→              {searchQuery && (
+   663→                <button
+   664→                  type="button"
+   665→                  onClick={() => setSearchQuery('')}
+   666→                  className="shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+   667→                >
+   668→                  <X className="h-4 w-4" />
+   669→                </button>
+   670→              )}
+   671→            </div>
+   672→          </form>
+   673→          <div className="p-4">
+   674→            <div className="text-sm text-muted-foreground text-center py-6">
+   675→              <p>输入关键词后按 Enter 搜索</p>
+   676→              <p className="text-xs mt-1">支持搜索文章标题、内容和摘要</p>
+   677→            </div>
+   678→          </div>
+   679→        </DialogContent>
+   680→      </Dialog>
+   681→    </header>
+   682→  );
+   683→}
+   684→

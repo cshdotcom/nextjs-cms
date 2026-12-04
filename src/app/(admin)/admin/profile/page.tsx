@@ -8,19 +8,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Progress } from '@/components/ui/progress';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { AdminLayoutInner } from '@/components/admin/admin-layout';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
   User, Lock, Save, Loader2, Shield, Eye, EyeOff,
   Check, AlertTriangle, Mail, Calendar, Clock, KeyRound,
   Upload, Github, Twitter, Globe, MessageCircle,
-  Smartphone, Monitor, Trash2, AlertCircle, Camera,
-  FileText, ChevronRight, ExternalLink, LogOut
+  Smartphone, AlertCircle, Camera,
+  FileText, ExternalLink
 } from 'lucide-react';
 
 interface ProfileData {
@@ -35,16 +33,6 @@ interface ProfileData {
   lastLoginAt?: string;
   emailVerified?: boolean;
   [key: string]: unknown;
-}
-
-interface SessionItem {
-  id: string;
-  device: string;
-  browser: string;
-  ip: string;
-  location: string;
-  lastActive: string;
-  current: boolean;
 }
 
 export default function ProfilePage() {
@@ -77,15 +65,9 @@ export default function ProfilePage() {
     website: '',
   });
 
-  // 2FA state
+  // 2FA state (real status, sourced from the same SiteConfig keys used by
+  // the security settings tab: 2fa_verified_<adminId>)
   const [twoFAEnabled, setTwoFAEnabled] = useState(false);
-
-  // Sessions state
-  const [sessions] = useState<SessionItem[]>([]);
-
-  // Delete account state
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -128,10 +110,25 @@ export default function ProfilePage() {
         }
         if (data.twoFAEnabled) setTwoFAEnabled(true);
       }
+
+      // Load the real 2FA status. The security settings tab stores it in
+      // SiteConfig as `2fa_verified_<adminId>` after TOTP verification.
+      const adminId = (session?.user as { adminId?: string } | undefined)?.adminId;
+      if (adminId) {
+        try {
+          const configRes = await fetch('/api/site-config');
+          if (configRes.ok) {
+            const configMap = await configRes.json();
+            setTwoFAEnabled(configMap?.[`2fa_verified_${adminId}`] === 'true');
+          }
+        } catch {
+          // 2FA status is non-critical; keep the default (disabled)
+        }
+      }
     } catch (err) {
       console.error('Failed to fetch profile:', err);
     }
-  }, []);
+  }, [session]);
 
   const saveProfile = async () => {
     if (!profile.name.trim()) {
@@ -743,139 +740,55 @@ export default function ProfilePage() {
                   </Badge>
                   <Switch
                     checked={twoFAEnabled}
-                    onCheckedChange={(v) => {
-                      setTwoFAEnabled(v);
-                      toast.success(v ? '双因素认证已启用（演示）' : '双因素认证已关闭（演示）');
+                    aria-label="双因素认证"
+                    onCheckedChange={() => {
+                      // Setup/management of 2FA lives in the security settings
+                      // tab (TOTP enrollment flow) - direct the user there
+                      // instead of faking a state change here.
+                      toast.info(
+                        twoFAEnabled
+                          ? '双因素认证已在安全设置中启用，如需重新配置请前往安全设置'
+                          : '请前往安全设置完成双因素认证配置'
+                      );
+                      router.push('/admin/settings?tab=security');
                     }}
                   />
                 </div>
               </div>
 
               {twoFAEnabled && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  className="p-4 rounded-lg bg-cyan-500/5 border border-cyan-500/20 space-y-3"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-32 h-32 rounded-lg bg-white flex items-center justify-center p-2">
-                      <div className="w-full h-full bg-zinc-200 rounded flex items-center justify-center text-zinc-400 text-xs">
-                        二维码
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <p className="text-sm text-cyan-400 font-medium">扫描二维码</p>
-                      <p className="text-xs text-zinc-500">请使用 Google Authenticator 或类似应用扫描此二维码</p>
-                      <div className="flex items-center gap-2 mt-2">
-                        <code className="text-xs bg-zinc-800 px-2 py-1 rounded text-zinc-300 font-mono">
-                          JBSWY3DPEHPK3PXP
-                        </code>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-6 text-xs text-zinc-400 hover:text-white"
-                          onClick={() => {
-                            navigator.clipboard.writeText('JBSWY3DPEHPK3PXP');
-                            toast.success('密钥已复制');
-                          }}
+                <div className="p-4 rounded-lg bg-emerald-500/5 border border-emerald-500/20 space-y-3">
+                  <div className="flex items-center gap-3">
+                    <Shield className="h-5 w-5 text-emerald-400 shrink-0" />
+                    <div>
+                      <p className="text-sm text-emerald-400 font-medium">身份验证器已绑定</p>
+                      <p className="text-xs text-zinc-500">
+                        登录时需输入验证器应用生成的动态验证码。密钥管理请前往
+                        <button
+                          type="button"
+                          onClick={() => router.push('/admin/settings?tab=security')}
+                          className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2 mx-1"
                         >
-                          复制
-                        </Button>
-                      </div>
+                          安全设置
+                        </button>
+                      </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 max-w-xs">
-                    <Input
-                      placeholder="输入6位验证码"
-                      maxLength={6}
-                      className="bg-zinc-800 border-zinc-700 text-white text-center tracking-widest"
-                    />
-                    <Button size="sm" className="bg-cyan-600 hover:bg-cyan-700 text-white shrink-0">
-                      验证
-                    </Button>
-                  </div>
-                </motion.div>
+                </div>
               )}
 
               <div className="flex items-center gap-2 p-3 rounded-lg bg-zinc-800/30">
                 <FileText className="h-4 w-4 text-zinc-500 shrink-0" />
                 <p className="text-xs text-zinc-500">
-                  启用双因素认证后，登录时除了输入密码外，还需要输入验证器应用生成的验证码
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        {/* Active Sessions */}
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
-          <Card className="bg-zinc-900 border-zinc-800">
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-white flex items-center gap-2">
-                    <Monitor className="h-5 w-5 text-emerald-400" />
-                    活跃会话
-                  </CardTitle>
-                  <CardDescription className="text-zinc-400">管理您的登录设备和会话</CardDescription>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="border-zinc-700 text-zinc-400 hover:text-red-400 hover:border-red-400/30"
-                  onClick={() => toast.success('已登出其他所有设备（演示）')}
-                >
-                  <LogOut className="h-3.5 w-3.5 mr-1" />
-                  登出其他设备
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {sessions.map((s) => (
-                  <div
-                    key={s.id}
-                    className={`flex items-center justify-between p-3 rounded-lg border ${
-                      s.current ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-800/30'
-                    }`}
+                  启用双因素认证后，登录时除了输入密码外，还需要输入验证器应用生成的验证码。配置请前往
+                  <button
+                    type="button"
+                    onClick={() => router.push('/admin/settings?tab=security')}
+                    className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2 mx-1"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
-                        s.current ? 'bg-emerald-500/10' : 'bg-zinc-800'
-                      }`}>
-                        {s.device.includes('iPhone') || s.device.includes('Android') ? (
-                          <Smartphone className={`h-4 w-4 ${s.current ? 'text-emerald-400' : 'text-zinc-400'}`} />
-                        ) : (
-                          <Monitor className={`h-4 w-4 ${s.current ? 'text-emerald-400' : 'text-zinc-400'}`} />
-                        )}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-medium text-zinc-200">{s.device}</p>
-                          {s.current && (
-                            <Badge className="bg-emerald-500/10 text-emerald-400 text-[10px] px-1.5 py-0">当前</Badge>
-                          )}
-                        </div>
-                        <p className="text-xs text-zinc-500">
-                          {s.browser} · {s.ip} · {s.location}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs text-zinc-500">{s.lastActive}</span>
-                      {!s.current && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-zinc-400 hover:text-red-400 h-7 text-xs"
-                          onClick={() => toast.success(`已登出 ${s.device}（演示）`)}
-                        >
-                          登出
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                    安全设置
+                  </button>
+                </p>
               </div>
             </CardContent>
           </Card>
@@ -945,96 +858,7 @@ export default function ProfilePage() {
             </CardContent>
           </Card>
         </motion.div>
-
-        {/* Danger Zone */}
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}>
-          <Card className="bg-zinc-900 border-red-500/20">
-            <CardHeader>
-              <CardTitle className="text-red-400 flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5" />
-                危险区域
-              </CardTitle>
-              <CardDescription className="text-zinc-400">以下操作不可撤销，请谨慎操作</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center justify-between p-4 rounded-lg bg-red-500/5 border border-red-500/10">
-                <div>
-                  <p className="text-sm font-medium text-red-400">删除账户</p>
-                  <p className="text-xs text-zinc-500 mt-1">永久删除您的账户及所有相关数据，此操作不可恢复</p>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="border-red-500/30 text-red-400 hover:bg-red-500/10 hover:text-red-300"
-                  onClick={() => setShowDeleteDialog(true)}
-                >
-                  <Trash2 className="h-3.5 w-3.5 mr-1" />
-                  删除账户
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
       </div>
-
-      {/* Delete Account Confirmation Dialog */}
-      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-        <DialogContent className="bg-zinc-900 border-zinc-800 text-white max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-red-400">
-              <AlertTriangle className="h-5 w-5" />
-              确认删除账户
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/20">
-              <p className="text-sm text-red-300 font-medium">警告：此操作不可撤销！</p>
-              <p className="text-xs text-zinc-400 mt-2">
-                删除账户后，您的所有数据将被永久删除，包括：
-              </p>
-              <ul className="text-xs text-zinc-400 mt-2 space-y-1 list-disc list-inside">
-                <li>个人资料和账户信息</li>
-                <li>所有已发布的文章和页面</li>
-                <li>评论和互动记录</li>
-                <li>上传的媒体文件</li>
-              </ul>
-            </div>
-            <div>
-              <Label className="text-zinc-300 text-sm">
-                请输入 <span className="text-red-400 font-mono font-bold">DELETE</span> 以确认删除
-              </Label>
-              <Input
-                value={deleteConfirmText}
-                onChange={(e) => setDeleteConfirmText(e.target.value)}
-                placeholder="输入 DELETE"
-                className="bg-zinc-800 border-zinc-700 text-white mt-2"
-              />
-            </div>
-          </div>
-          <DialogFooter className="gap-2">
-            <Button
-              variant="ghost"
-              onClick={() => { setShowDeleteDialog(false); setDeleteConfirmText(''); }}
-              className="text-zinc-400"
-            >
-              取消
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={deleteConfirmText !== 'DELETE'}
-              onClick={() => {
-                toast.error('账户删除功能仅作演示，不会真正执行');
-                setShowDeleteDialog(false);
-                setDeleteConfirmText('');
-              }}
-              className="gap-2"
-            >
-              <Trash2 className="h-4 w-4" />
-              永久删除账户
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </AdminLayoutInner>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -10,11 +10,30 @@ import rehypeHighlight from 'rehype-highlight';
 import rehypeRaw from 'rehype-raw';
 import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/github-dark.css';
+import { AnimatePresence } from 'framer-motion';
 import { MermaidRenderer } from './mermaid-renderer';
+import { ImageLightbox } from '@/components/image-lightbox';
 
 interface MarkdownRendererProps {
   content: string;
   className?: string;
+}
+
+/** Recursively extract plain text from react-markdown children */
+function extractText(children: React.ReactNode): string {
+  if (typeof children === 'string' || typeof children === 'number') return String(children);
+  if (Array.isArray(children)) return children.map(extractText).join('');
+  if (React.isValidElement<{ children?: React.ReactNode }>(children)) {
+    return extractText(children.props.children);
+  }
+  return '';
+}
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\w\u4e00-\u9fa5]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 function CodeBlockWithCopy({ className, children, ...props }: React.ComponentPropsWithoutRef<'code'> & { className?: string }) {
@@ -82,8 +101,58 @@ function CodeBlockWithCopy({ className, children, ...props }: React.ComponentPro
 }
 
 export function MarkdownRenderer({ content, className = '' }: MarkdownRendererProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string; images: string[]; index: number } | null>(null);
+
+  // Unique-id registry for heading anchors, precomputed from the markdown
+  // source (ATX headings) so duplicate headings get stable -2/-3 suffixes
+  // without any render-time mutation.
+  const headingIds = useMemo(() => {
+    const map = new Map<number, string>(); // source line -> anchor id
+    const used = new Set<string>();
+    const re = /^#{1,6}\s+(.+)$/gm;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(content)) !== null) {
+      const line = content.slice(0, m.index).split('\n').length;
+      const text = m[1].replace(/[#*`_~]/g, '').trim();
+      const base = slugify(text) || `heading-${map.size + 1}`;
+      let id = base;
+      let n = 2;
+      while (used.has(id)) id = `${base}-${n++}`;
+      used.add(id);
+      map.set(line, id);
+    }
+    return map;
+  }, [content]);
+
+  const openLightbox = useCallback((img: HTMLImageElement) => {
+    const container = img.closest('.article-content, .prose') || containerRef.current;
+    const images = container
+      ? Array.from(container.querySelectorAll('img')).map((el) => (el as HTMLImageElement).src)
+      : [img.src];
+    const index = Math.max(images.indexOf(img.src), 0);
+    setLightbox({ src: img.src, alt: img.alt || '', images, index });
+  }, []);
+
+  const heading = useCallback(
+    (Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6') =>
+      function HeadingRenderer({ node, children, ...props }: React.ComponentPropsWithoutRef<'h1'> & { node?: { position?: { start?: { line?: number } } } }) {
+        const text = extractText(children).trim();
+        const line = node?.position?.start?.line;
+        const id = (line !== undefined && headingIds.get(line)) || slugify(text) || undefined;
+        return (
+          <Tag id={id} className="scroll-mt-24" {...props}>
+            {children}
+          </Tag>
+        );
+      },
+    [headingIds],
+  );
+
   return (
-    <div className={`prose prose-sm dark:prose-invert max-w-none
+    <div
+      ref={containerRef}
+      className={`prose prose-sm dark:prose-invert max-w-none
       prose-headings:font-bold
       prose-a:text-emerald-600 dark:prose-a:text-emerald-400
       prose-code:bg-muted prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:text-sm prose-code:before:content-none prose-code:after:content-none
@@ -107,22 +176,45 @@ export function MarkdownRenderer({ content, className = '' }: MarkdownRendererPr
               </div>
             );
           },
-          // Style images
+          // Images open in the lightbox on click
           img({ src, alt, ...props }) {
             return (
               <img
                 src={src}
                 alt={alt || ''}
                 loading="lazy"
-                className="rounded-lg max-w-full h-auto"
+                className="rounded-lg max-w-full h-auto cursor-zoom-in"
+                onClick={(e) => openLightbox(e.currentTarget)}
                 {...props}
               />
             );
           },
+          h1: heading('h1'),
+          h2: heading('h2'),
+          h3: heading('h3'),
+          h4: heading('h4'),
+          h5: heading('h5'),
+          h6: heading('h6'),
         }}
       >
         {content}
       </ReactMarkdown>
+      <AnimatePresence>
+        {lightbox && (
+          <ImageLightbox
+            src={lightbox.src}
+            alt={lightbox.alt}
+            images={lightbox.images}
+            currentIndex={lightbox.index}
+            onClose={() => setLightbox(null)}
+            onNavigate={(index) =>
+              setLightbox((prev) =>
+                prev ? { ...prev, index, src: prev.images[index] ?? prev.src } : prev,
+              )
+            }
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

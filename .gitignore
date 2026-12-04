@@ -67,3 +67,5 @@ server.log
 
 # uploaded workspace archives (already extracted)
 /upload/
+# user uploads (runtime content)
+/public/uploads/

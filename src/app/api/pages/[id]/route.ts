@@ -107,7 +107,7 @@ export async function PUT(
           const payload = {
             host,
             key: keyConfig.value,
-            keyLocation: `${siteUrl}/api/indexnow/key.txt`,
+            keyLocation: `${siteUrl}/${keyConfig.value}.txt`,
             urlList: [pageUrl],
           };
 

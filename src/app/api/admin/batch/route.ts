@@ -53,7 +53,7 @@ export async function POST(request: Request) {
       if (!data?.role) {
         return NextResponse.json({ error: '缺少角色' }, { status: 400 });
       }
-      const validRoles = ['superadmin', 'admin', 'editor', 'author', 'contributor'];
+      const validRoles = ['superadmin', 'admin', 'editor', 'author', 'contributor', 'reader'];
       if (!validRoles.includes(data.role)) {
         return NextResponse.json({ error: '无效的角色' }, { status: 400 });
       }

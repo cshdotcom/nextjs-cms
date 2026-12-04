@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     }
 
     // Validate role - must be one of the allowed roles
-    const validRoles = ['superadmin', 'admin', 'editor', 'author', 'contributor'];
+    const validRoles = ['superadmin', 'admin', 'editor', 'author', 'contributor', 'reader'];
     const assignedRole = body.role && validRoles.includes(body.role) ? body.role : 'author';
 
     // Check if username already exists
